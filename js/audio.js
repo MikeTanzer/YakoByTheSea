@@ -23,10 +23,21 @@ window.YAKO.audio = (function () {
   // ----- master volume (persisted; 0..1, scales clips + SFX + synth) -----
   let volume = 1;
   try { const v = parseFloat(localStorage.getItem('yako_volume')); if (!isNaN(v)) volume = Math.min(1, Math.max(0, v)); } catch (e) {}
+  let voiceGain = null;                           // GainNode for VOICE.a (see setVolume)
   function setVolume(v) {
     volume = Math.min(1, Math.max(0, +v || 0));
     try { localStorage.setItem('yako_volume', String(volume)); } catch (e) {}
-    VOICE.a.volume = volume;
+    // iOS/iPadOS makes HTMLMediaElement.volume READ-ONLY, so this line alone left the
+    // Voice-over slider doing nothing to recorded narration on iPhone/iPad -- the same
+    // trap the music already works around. Route the shared clip element through a
+    // GainNode (cached per element by musicChannel) and fall back to .volume elsewhere.
+    if (!voiceGain) { try { voiceGain = musicChannel(VOICE.a); } catch (e) { voiceGain = null; } }
+    // EITHER the gain node OR el.volume -- never both. musicChannel sets el.volume = 1
+    // when it routes the element, so also setting it here would attenuate twice (v*v:
+    // half volume would play at a quarter). The .volume path is the fallback for when
+    // routing failed, and it is the one iOS ignores.
+    if (voiceGain) { try { voiceGain.gain.value = volume; } catch (e) {} }
+    else VOICE.a.volume = volume;
     if (master) master.gain.value = volume;
   }
   function getVolume() { return volume; }
@@ -40,7 +51,12 @@ window.YAKO.audio = (function () {
       master.gain.value = volume;
       master.connect(actx.destination);
     }
-    if (actx.state === 'suspended') actx.resume();
+    // WebKit's AudioContextState has a fourth value the spec does not: after an iOS
+    // audio-session interruption (a call, Siri, another app taking the session) Safari
+    // reports 'interrupted', NOT 'suspended'. Testing for 'suspended' alone meant the
+    // context was never resumed and every Web Audio sound stayed dead for the rest of
+    // the session. Resume on anything that is not already running.
+    if (actx.state !== 'running') { try { const p = actx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
   }
   const out = () => master || actx.destination;
   // Route an <audio> element through the Web Audio graph and return a GainNode that
@@ -267,7 +283,11 @@ window.YAKO.audio = (function () {
     // browser outside the page's fetch context. Fall back to the full pool only if a
     // platform reports nothing local, so the narrator never goes silent.
     const localPool = pool.filter(v => v.localService !== false);
-    if (localPool.length) pool = localPool;
+    // Prefer an on-device voice in ANOTHER language over a network voice in this one:
+    // privacy.html states the promise without exception, so a platform that reports no
+    // local voice for the language must not silently reach for the cloud.
+    const anyLocal = voices.filter(v => v.localService !== false);
+    pool = localPool.length ? localPool : (anyLocal.length ? anyLocal : pool);
     const re = (PERSONA[voicePersona] || PERSONA.mom).gender === 'female' ? VOICE_FEM : VOICE_MAS;
     voice = pool.find(v => re.test(v.name)) || pool.find(v => v.default) || pool[0] || null;
   }
@@ -405,9 +425,22 @@ window.YAKO.audio = (function () {
     const u = new SpeechSynthesisUtterance(text);
     const voices = speechSynthesis.getVoices();
     const pre = String(lang).slice(0, 2);
-    const pool = voices.filter(v => v.lang && v.lang.toLowerCase().slice(0, 2) === pre);
+    // Same rule as pickVoice: a voice with localService === false is synthesised on the
+    // VENDOR'S SERVERS, so choosing one here would ship the child's lesson text off the
+    // device -- and no CSP can stop it, because Web Speech traffic is issued by the
+    // browser outside the page's fetch context. privacy.html promises on-device voices
+    // only, so this path must honour it too; speakIn is the fallback for Language Island,
+    // Word Safari, the number words, sentence lessons and story intros.
+    const localOnly = (list) => list.filter(v => v.localService !== false);
+    let pool = localOnly(voices.filter(v => v.lang && v.lang.toLowerCase().slice(0, 2) === pre));
+    // No on-device voice for that language: fall back to an on-device voice in ANY
+    // language rather than a network one. If the platform has nothing local at all we
+    // stay silent -- the word is on screen, and silence keeps the promise.
+    if (!pool.length) pool = localOnly(voices);
+    if (!pool.length) return;
     const re = p.gender === 'female' ? VOICE_FEM : VOICE_MAS;
-    u.voice = (pool.find(v => re.test(v.name)) || pool[0] || voice) || null;
+    u.voice = pool.find(v => re.test(v.name)) || pool[0] || null;
+    if (!u.voice) return;
     u.lang = pre;
     u.rate = (opts && opts.rate || 1) * p.rate;
     u.pitch = p.pitch;
@@ -444,7 +477,32 @@ window.YAKO.audio = (function () {
     step();
   }
 
+  // iOS unlocks audio PER ELEMENT and only inside a tap. A lesson that starts after its
+  // intro film (a video 'ended' event, not a tap) used to find the narrator element and
+  // the synth still locked, so the first question was silent. Call this from a tap.
+  let voicePrimed = false;
+  function primeVoice() {
+    ensureAudio();
+    if (voicePrimed) return;
+    const a = VOICE.a;
+    if (!a.paused) { voicePrimed = true; return; }     // already speaking: it is unlocked
+    voicePrimed = true;
+    try {
+      const src = VOICE.dir + 'en/mom/cheer_1.mp3';
+      a.muted = true; a.src = src;
+      const done = () => {
+        try { if (a.src && a.src.indexOf(src) >= 0) a.pause(); } catch (e) {}
+        a.muted = false;
+      };
+      const p = a.play();
+      if (p && p.then) p.then(done, done); else done();
+    } catch (e) { try { a.muted = false; } catch (e2) {} }
+    try {
+      if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
+    } catch (e) {}
+  }
   return {
+    primeVoice: primeVoice,
     setMuted: setMuted, isMuted: isMuted,
     setVolume: setVolume, getVolume: getVolume,
     ensureAudio: ensureAudio, musicChannel: musicChannel, stopAllSounds: stopAllSounds,

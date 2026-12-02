@@ -168,7 +168,11 @@
   .homeCard .nameRow label { flex: 0 0 auto; white-space: nowrap; }   /* keep "My name is" on one line */
   .homeCard .nameRow input { flex: 1 1 auto; min-width: 0; width: auto; }
   #start #nameInput {
-    font-family: 'Baloo 2'; font-weight: 700; font-size: 2.4vh; text-align: center;
+    font-family: 'Baloo 2'; font-weight: 700; text-align: center;
+    /* iOS zooms the page in when a focused field is under 16px and does NOT zoom back
+       out on blur. 2.4vh is only ~10px on a landscape phone, so tapping the name box
+       left the game permanently zoomed. The floor keeps the layout put. */
+    font-size: max(16px, 2.4vh);
     color: var(--blue-d); flex: 1 1 auto; width: 100%; max-width: 24em; min-width: 0; padding: .8vh 1.2vw;
     background: linear-gradient(#fffdf6, #f6efdc);
     border: 2px solid #d9c38a; border-radius: 14px; outline: none;
@@ -388,7 +392,10 @@
     60%  { opacity: 1; }
     100% { transform: perspective(700px) rotateX(0deg); opacity: 1; }
   }
-  .lgroup.open .btnGrid .modeBtn { animation: folderItem .45s ease-out both; }
+  /* `backwards`, NOT `both`: an animation's retained end value outranks a plain
+     :active rule, so fill-mode both left every lesson tile stuck at the folderItem
+     end transform and killed its press feedback for good. Same trap as .homeCard. */
+  .lgroup.open .btnGrid .modeBtn { animation: folderItem .45s ease-out backwards; }
   .lgroup.open .btnGrid .modeBtn:nth-child(1) { animation-delay: .10s; }
   .lgroup.open .btnGrid .modeBtn:nth-child(2) { animation-delay: .16s; }
   .lgroup.open .btnGrid .modeBtn:nth-child(3) { animation-delay: .22s; }
@@ -406,6 +413,15 @@
   .itemCol, .phonCol { display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: .4vh; max-width: 100%; text-align: center; }
   .itemCol .bigletter { line-height: 1; }
+  /* Listen & Find stacks letter + picture + replay speaker. Cap the speaker by height so
+     the stack fits the card, and on a short (landscape) screen lay it out in a row -
+     otherwise the revealed letter is pushed out of the top of the centred card. */
+  #target .listenCol .speakerBtn { width: min(9vh, 16vw); height: min(9vh, 16vw); min-width: 44px; min-height: 44px;
+    font-size: min(4.5vh, 8vw); border-width: 4px; }
+  @media (max-height: 480px) {
+    #target .listenCol { flex-direction: row; gap: 3vw; }
+    #target .listenCol .speakerBtn { width: min(17vh, 16vw); height: min(17vh, 16vw); font-size: min(8.5vh, 8vw); }
+  }
   .itemCol .swatch, .itemCol .glyph { margin-top: .4vh; }
   .phonCol .phonLetter { line-height: 1; }
   .phonCol .phonWord { max-width: 100%; white-space: normal; text-align: center; line-height: 1.15; }
@@ -460,6 +476,18 @@
     box-shadow: 0 12px 26px rgba(60,45,15,.4); opacity: 0; pointer-events: none;
     transition: opacity .16s ease, transform .16s cubic-bezier(.2,1.5,.4,1); }
   .pickPop.open { opacity: 1; pointer-events: auto; transform: translateX(-50%) scale(1); }
+  /* Tapping outside closes these, but that is not discoverable for a parent on a phone --
+     give them an explicit way out. Sits ON the corner so it costs the row no width. */
+  .pickPop .pickClose {
+    position: absolute; top: -12px; right: -12px; z-index: 2;
+    width: 32px; height: 32px; min-height: 0; padding: 0;
+    display: grid; place-items: center; cursor: pointer;
+    font-family: 'Baloo 2', sans-serif; font-weight: 800; font-size: 19px; line-height: 1;
+    color: #6b5425; background: #fff7e6; border: 3px solid var(--gold); border-radius: 999px;
+    box-shadow: 0 3px 8px rgba(60,45,15,.35);
+  }
+  .pickPop .pickClose:hover { background: #ffefc0; }
+  .pickPop .pickClose:active { transform: scale(.9); }
   .pickPop::before { content: ''; position: absolute; top: -8px; bottom: auto; left: 50%; transform: translateX(-50%);
     border: 7px solid transparent; border-bottom-color: var(--gold); }
   .pickPop button { cursor: pointer; border: 3px solid transparent; border-radius: 12px; background: rgba(255,255,255,.6);
@@ -756,7 +784,7 @@
   @media (prefers-reduced-motion: reduce) { .homeChar,.homeDog,.homeHi,.homeTitle,.homeRibbon,.homeCard,.modeBtn .icons,.modeBtn .sub { animation: none !important; } }
   @media (prefers-reduced-motion: reduce) { .homeHi { opacity: 1; } }   /* keep the greeting visible if motion is off */
   /* CSS pill (real text) instead of a stretched PNG — never distorts as the window grows */
-  .homeFoot { position: fixed; bottom: 1.4vh; left: 50%; transform: translateX(-50%); z-index: 2;
+  .homeFoot { position: fixed; bottom: calc(1.4vh + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); z-index: 2;
     width: auto; max-width: 94vw; height: auto;
     display: flex; align-items: center; justify-content: center; gap: 16px;
     padding: 8px 26px; box-sizing: border-box;
@@ -1126,13 +1154,26 @@
 
   /* ---------- Monterey Adventures: a painted location scene as the backdrop ---------- */
   #sceneBg { position: fixed; inset: 0; z-index: 0; display: none;
-    width: 100%; height: 100%; object-fit: cover; object-position: center bottom; }
+    width: 100%; height: 100%; object-fit: cover; object-position: center bottom;
+    /* The painted still is a CSS background, not the <video poster> -- see setSceneBg.
+       These must mirror object-fit/object-position above so the still and the loop
+       frame the scene identically and nothing shifts when the video starts. */
+    background-size: cover; background-position: center bottom; background-repeat: no-repeat; }
   #game.adv #sceneBg { display: block; }
   /* soft vignette over the living scene so the cream card stays crisp and readable */
   #sceneScrim { position: fixed; inset: 0; z-index: 0; display: none; pointer-events: none;
     background: radial-gradient(ellipse 82% 72% at 50% 45%, rgba(0,0,0,0) 42%, rgba(18,12,3,.38) 100%); }
   #game.adv #sceneScrim { display: block; }
   #game.adv .gameStage .bg { display: none; }                 /* hide the painted desk frame */
+  /* ...and with the frame gone, so must the invisible click target that sat on it.
+     #logo is a .hotspot: transparent background, transparent colour, font-size 0, sized
+     33% x 25% of the stage -- about 8% of the screen, in the top-left corner where a
+     child's holding hand rests -- wired straight to backToMenu() with no confirm. It made
+     sense when it was the painted logo on the desk art; in a lesson it is an invisible
+     quit button. .adv already shows a real, labelled 48px home button (#game.adv #exit),
+     so nothing is lost. display:none also takes it out of hit-testing entirely, and
+     leaves the element in place so its listener at init does not throw. */
+  #game.adv #logo { display: none; }
   #game.adv #gameRibbon, #game.adv #reactionBox { display: none; }
   /* Readable cream card centered over the scene. Its bottom is pinned safely
      ABOVE the keyboard bar (which sits at bottom:13vh) so it can never cover it —
@@ -1144,6 +1185,22 @@
     border: 6px solid var(--gold); border-radius: 26px; overflow-x: hidden; overflow-y: auto;
     box-shadow: 0 16px 34px rgba(40,30,10,.5), inset 0 0 0 3px rgba(255,255,255,.55);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1vh; pointer-events: none; }
+  /* ...but pointer-events is INHERITED, so everything inside the card inherited `none`
+     too and the "hear it again" speaker in Ear Match, every Language Island listening
+     lesson and the Chords/Melodies replay were simply dead -- elementFromPoint over the
+     button returned #gameStage. The card still lets taps fall through to the keyboard
+     behind it; its own controls take theirs back. */
+  #game.adv #panel button, #game.adv #panel [role="button"] { pointer-events: auto; }
+  /* Right/wrong feedback a pre-reader can see. In the scene layout every older feedback
+     surface (#fbGood/#fbBad, #mfb, the ribbon, the reaction box) is display:none, so a
+     wrong press left only a 150ms shrink and a spoken "try again" -- nothing if the
+     device is muted. The card's own border turns red for a miss and green for a hit:
+     no text (so nothing to translate), and one rule covers phone and desktop. */
+  #game.adv #panel { transition: border-color .16s ease, box-shadow .16s ease; }
+  #game.adv #panel.fbMiss { border-color: #e0466b;
+    box-shadow: 0 16px 34px rgba(40,30,10,.5), inset 0 0 0 3px rgba(255,255,255,.55), 0 0 0 7px rgba(224,70,107,.38); }
+  #game.adv #panel.fbHit { border-color: #2bb673;
+    box-shadow: 0 16px 34px rgba(40,30,10,.5), inset 0 0 0 3px rgba(255,255,255,.55), 0 0 0 7px rgba(43,182,115,.38); }
   #game.adv #panel #prompt { position: static; left: auto; top: auto; width: 100%; max-width: 100%; transform: none;
     font-family: 'Baloo 2'; font-weight: 800; font-size: min(3.6vh, 6.2vw); line-height: 1.12;
     text-align: center; overflow-wrap: break-word; word-break: normal;
@@ -1182,7 +1239,11 @@
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='white' d='M3 9v6h4l5 4V5L7 9H3z'/><path fill='none' stroke='white' stroke-width='2' stroke-linecap='round' d='M16 9l6 6M22 9l-6 6'/></svg>"); }
   /* two-slider volume panel (Music + Voice), above the in-game player */
   /* audio mixer — appears above the round Sound button (bottom-right): mute + faders */
-  #volPop { position: fixed; right: 2vw; bottom: calc(2.5vh + min(8vh,13vw) + 12px); z-index: 45;
+  /* Must mirror #sound's own offset exactly -- that button is
+     `bottom: calc(2.5vh + env(safe-area-inset-bottom)); height: max(48px, min(8vh,13vw))`.
+     Omitting the inset and the 48px floor put the mixer ON TOP of the button it opens from. */
+  #volPop { position: fixed; right: calc(2vw + env(safe-area-inset-right, 0px));
+    bottom: calc(2.5vh + env(safe-area-inset-bottom, 0px) + max(48px, min(8vh, 13vw)) + 12px); z-index: 45;
     display: none; flex-direction: column; gap: 8px; padding: 10px 14px;
     background: #fff7e6; border: 3px solid var(--gold); border-radius: 16px;
     box-shadow: 0 10px 22px rgba(60,45,15,.4);
@@ -1293,10 +1354,22 @@
   #game.adv #panel #target .countObjRow, #game.adv #panel #target .mathRow { display: flex; flex-wrap: wrap; gap: .6vh .8vw; align-items: center; justify-content: center; font-size: min(7vh,10vw); }
   #game.adv #mfb, #game.adv #fbGood, #game.adv #fbBad { display: none; }   /* card + confetti + voice give feedback */
   /* on-screen keyboard as a tidy bottom bar (letters- or numbers-only, no modifier rows) */
-  #game.adv #keyboard { position: fixed; left: 50%; bottom: 13vh; top: auto; transform: translateX(-50%);
+  /* The bottom row (Z..M) spans nearly the full width and clears #exit/#sound by ONE
+     pixel. Those two buttons sit at `2.5vh + env(safe-area-inset-bottom)`, so on a
+     notched phone in landscape they rise ~21px while a keyboard pinned to a bare 13vh
+     does not -- and they land on Z and M, quitting the lesson instead of typing. Give
+     the keyboard the same inset so the two move together. */
+  #game.adv #keyboard { position: fixed; left: 50%; bottom: calc(13vh + env(safe-area-inset-bottom, 0px)); top: auto; transform: translateX(-50%);
     width: min(760px, 96vw); height: auto; z-index: 6; padding: 1.2vh 1vw; gap: .8vh; border-radius: 18px; }
   #game.adv #keyboard .krow { gap: .8vw; }
-  #game.adv #keyboard .key { height: min(6.4vh, 9vw); font-size: min(3vh, 4.2vw); border-radius: 10px; }
+  /* Height floor. On a 375px phone min(6.4vh, 9vw) came out at ~34px, under the 44px
+     touch minimum -- and a mis-tap counts as a mistake. Width cannot grow (ten keys
+     across), but height can: floor it at 44px. The floor is itself capped at 6vh,
+     because the three letter rows (plus their borders and the board's padding) must fit
+     between the question card (bottom: 40vh) and the keyboard's own bottom edge (13vh).
+     6vh is below the 6.4vh the rule already allowed, so a short landscape phone is left
+     exactly as it was -- a 7.4vh cap measured 19px into the card there. */
+  #game.adv #keyboard .key { height: max(min(44px, 6vh), min(6.4vh, 9vw)); font-size: min(3vh, 4.2vw); border-radius: 10px; }
   #game.adv #keyboard .key.mod { display: none; }
   #game.adv #keyboard .krow:nth-child(5) { display: none; }
   #game.adv:not(.num-answer) #keyboard .krow:nth-child(1) { display: none; }   /* hide digit row for letter rounds */
@@ -1371,6 +1444,19 @@
   #placeCard .pcX:active { transform: scale(.88); }
 
   /* ---------- On-screen keyboard ---------- */
+  /* ---- Free Play on a touch device ----------------------------------------
+     Free Play is a keyboard toy, but #keyboard lives inside .gameStage and this mode
+     hid the whole stage -- so on a phone or tablet there was nothing to press at all
+     (measured: 0 tappable keys; a tap only popped a star). Show the stage as a bare,
+     click-through frame holding just the keyboard, and let the keys take their own taps.
+     Gated on a coarse pointer: a device with a real keyboard does not need an on-screen
+     one, and showing it there would cover the big letter card. */
+  @media (pointer: coarse) {
+    #game.free-mode .gameStage { display: block !important; background: none; pointer-events: none; }
+    #game.free-mode .gameStage > *:not(#keyboard) { display: none !important; }
+    #game.free-mode #keyboard { display: flex !important; pointer-events: auto; z-index: 6; }
+  }
+
   #keyboard {
     position: fixed; bottom: 7.5vh; left: 50%; transform: translateX(-50%); z-index: 4;
     width: min(72vw, 1040px); display: flex; flex-direction: column; gap: .7vh;
@@ -1673,7 +1759,7 @@
     .homeCard .nameRow { flex-direction: column; gap: 1vh; width: 100%; font-size: 5vw; }
     .homeCard .nameRow label::before { content: "✦ "; color: var(--gold-d); }
     .homeCard .nameRow label::after  { content: " ✦"; color: var(--gold-d); }
-    #start #nameInput { width: 100%; box-sizing: border-box; font-size: 6vw; text-align: center; padding: 1.6vh 4vw; border-radius: 14px; }
+    #start #nameInput { width: 100%; box-sizing: border-box; font-size: max(16px, 6vw); text-align: center; padding: 1.6vh 4vw; border-radius: 14px; }
 
     /* one column of the 3-D buttons on phones */
     .btnGrid { grid-template-columns: 1fr; width: 92vw; max-width: 92vw; gap: 1.5vh; }
@@ -1692,7 +1778,7 @@
     #start .modeBtn[data-mode="pitchlisten"] .title { font-size: 3.8vw; }
     #start .modeBtn[data-mode="numbers"] .title { font-size: 4.8vw; white-space: nowrap; }   /* "Numbers" on one line */
 
-    .homeFoot { width: 92vw; max-width: 92vw; bottom: .8vh; gap: 2vw; padding: 1vh 2.4vw; white-space: normal; box-sizing: border-box; }
+    .homeFoot { width: 92vw; max-width: 92vw; bottom: calc(.8vh + env(safe-area-inset-bottom, 0px)); gap: 2vw; padding: 1vh 2.4vw; white-space: normal; box-sizing: border-box; }
     .homeFoot .footIcon { flex: 0 0 auto; font-size: 5vw; }
     .homeFoot .footText { flex: 1 1 auto; min-width: 0; flex-direction: column; align-items: center; gap: .2vh; text-align: center; }
     .homeFoot .footText b  { font-size: 3.1vw; white-space: normal; max-width: 100%; }
@@ -1717,8 +1803,10 @@
       background: var(--blue); color: #fff; border: 3px solid var(--blue-d); border-radius: 999px;
       padding: .7vh 4vw; font-size: 2.6vh; font-weight: 800; box-shadow: 0 4px 10px rgba(60,45,15,.3); }
     /* adv top bar: star bar + score stay pills; the location stacks name-over-thumbnail */
-    #game.adv #starbar, #game.adv #score { top: 1.2vh; height: 8.4vw; box-shadow: 0 3px 8px rgba(60,45,15,.28); }
-    #game.adv #placeTag { top: 1vh; left: 1.6vw; height: auto; max-width: 30vw; font-size: 3.1vw; gap: .3em;
+    /* these override the base rule's calc(... + env(safe-area-inset-top)) -- without
+       putting it back the stars and score sit under the notch / Dynamic Island */
+    #game.adv #starbar, #game.adv #score { top: calc(1.2vh + env(safe-area-inset-top, 0px)); height: 8.4vw; box-shadow: 0 3px 8px rgba(60,45,15,.28); }
+    #game.adv #placeTag { top: calc(1vh + env(safe-area-inset-top, 0px)); left: calc(1.6vw + env(safe-area-inset-left, 0px)); height: auto; max-width: 30vw; font-size: 3.1vw; gap: .3em;
       padding: .5vh .6em; box-shadow: 0 3px 8px rgba(60,45,15,.28); }
     #game.adv #placeTag .pThumb { width: 15vw; }
     #game.adv #starbar { padding: 0 2.4vw; gap: 1.4vw; }
@@ -1819,7 +1907,9 @@
   #story { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center;
     overflow: hidden; background: #123; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   #story.show { display: flex; }
-  #storyBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #storyBg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+    /* mirrors object-fit so the painted plate frames exactly like the loop */
+    background-size: cover; background-position: center; background-repeat: no-repeat; }
   #storyScrim { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 40%, rgba(10,20,35,.12), rgba(10,20,35,.55)); }
   #storyHome { position: absolute; top: max(2vh, env(safe-area-inset-top)); left: max(2vw, env(safe-area-inset-left)); z-index: 3;
     cursor: pointer; border: 3px solid #fff; border-radius: 999px; background: rgba(0,0,0,.35); color: #fff;
@@ -1893,8 +1983,11 @@
     70%  { transform: translateY(-6px)  scale(1.02); }
     100% { transform: translateY(0)     scale(1);    }
   }
+  /* `backwards`, NOT `both`, for the same reason as .lgroup .modeBtn: an animation's
+     retained end value outranks a plain :active rule, so `both` left every Story Time
+     answer control stuck at the stPeek end transform and killed its press feedback. */
   .stChoice.peek, .stFork.peek, .stKey.peek, .stTile.peek {
-    animation: stPeek .78s ease-out calc(var(--n, 0) * .09s) both; }
+    animation: stPeek .78s ease-out calc(var(--n, 0) * .09s) backwards; }
   /* the picture choices are few and large, so they can afford a slower cascade */
   .stChoice.peek, .stFork.peek { animation-delay: calc(var(--n, 0) * .17s); }
   @media (prefers-reduced-motion: reduce) {
@@ -2167,7 +2260,7 @@
   /* ---- Yako + puppy: whole-character motion only (a flat image must never be
          skewed to fake limb movement) ---- */
   .ranchScreen .rYako {
-    position: absolute; bottom: 0; inset-inline-start: 1%;
+    position: absolute; bottom: 0; left: 1%;        /* physical, to match the sheep */
     width: clamp(88px, 15vmin, 190px); height: auto;
     pointer-events: none; transform-origin: 50% 100%;
     filter: drop-shadow(0 6px 10px rgba(60,50,20,.3));
@@ -2226,14 +2319,14 @@
 
   @keyframes sheepIn   { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.5); }
                        100% { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
-  @keyframes sheepIdle { 0%,100% { transform: scale(var(--s,1)) translateY(0); }
-                          50%    { transform: scale(var(--s,1)) translateY(-2.5%); } }
-  @keyframes sheepCounted { 0% { transform: scale(var(--s,1)); }
-                           35% { transform: scale(calc(var(--s,1) * 1.22)); }
-                          100% { transform: scale(var(--s,1)); } }
-  @keyframes sheepNudge { 0%,100% { transform: scale(var(--s,1)) rotate(0); }
-                          25%     { transform: scale(calc(var(--s,1) * 1.06)) rotate(-4deg); }
-                          75%     { transform: scale(calc(var(--s,1) * 1.06)) rotate(4deg); } }
+  @keyframes sheepIdle { 0%,100% { transform: scale(var(--s,1)) scaleX(var(--fx,1)) translateY(0); }
+                          50%    { transform: scale(var(--s,1)) scaleX(var(--fx,1)) translateY(-2.5%); } }
+  @keyframes sheepCounted { 0% { transform: scale(var(--s,1)) scaleX(var(--fx,1)); }
+                           35% { transform: scale(calc(var(--s,1) * 1.22)) scaleX(var(--fx,1)); }
+                          100% { transform: scale(var(--s,1)) scaleX(var(--fx,1)); } }
+  @keyframes sheepNudge { 0%,100% { transform: scale(var(--s,1)) scaleX(var(--fx,1)) rotate(0); }
+                          25%     { transform: scale(calc(var(--s,1) * 1.06)) scaleX(var(--fx,1)) rotate(-4deg); }
+                          75%     { transform: scale(calc(var(--s,1) * 1.06)) scaleX(var(--fx,1)) rotate(4deg); } }
   @keyframes badgePop  { 0% { transform: scale(0); } 100% { transform: scale(1); } }
   @keyframes yakoWelcome { 0%,100% { transform: translateY(0) rotate(0); }
                             30%    { transform: translateY(-5%) rotate(-3deg); }
@@ -2280,6 +2373,17 @@
      One clear task at a time. The old START/Choose-a-lesson/Story buttons are
      NOT deleted — they are relocated into the pages below by JS at start-up so
      every listener already bound to them keeps working. */
+  /* ...and until that JS has run, they must not be on screen. initHomePhase1() moves
+     these nodes AFTER the first paint (the game's script is one ~8000-line inline block,
+     so the browser paints before it finishes parsing), which rendered the whole pre-move
+     menu -- name field, START GAME, Choose a lesson, STORY TIME -- stacked under the
+     three choices for a frame. Hiding them while they are still DIRECT children of
+     .homeCard removes that flash, and the child combinator stops matching the moment
+     each node lands in its new parent, so nothing stays hidden afterwards. */
+  .homeCard > .nameRow,
+  .homeCard > #startBtn,
+  .homeCard > .homeControls { display: none; }
+
   .homeChoices { display: flex; flex-direction: column; gap: clamp(9px, 1.4vh, 15px); }
   .bigChoice {
     display: flex; align-items: center; justify-content: center; gap: clamp(10px, 2vw, 18px);
@@ -2384,7 +2488,11 @@
   /* the grown-ups page swaps the card, exactly like the lessons/stories pages */
   .homeCard:not(.parentOpen) .parentPage, .homeCard:not(.parentOpen) .parentHead { display: none; }
   .homeCard.parentOpen > :not(.parentPage):not(.parentHead) { display: none !important; }
-  .homeCard.parentOpen { max-height: 80vh; }
+  /* The landscape rule above resets .homeCard to `overflow: visible`, so capping the
+     grown-ups page at 80vh clipped it with no way to scroll: measured on an 844x390
+     phone, 430px of settings sat outside the card and were simply unreachable. Pair the
+     cap with its own scroller. */
+  .homeCard.parentOpen { max-height: 80vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .homeCard.parentOpen .parentHead { display: flex; }
   .parentHead { align-items: center; justify-content: space-between; gap: .5em; padding-bottom: .4em; }
   .parentHead #parentBack {
@@ -2423,8 +2531,38 @@
   /* the language menu names each language, not just its flag */
   #langPop { flex-direction: column; align-items: stretch; }
   #langPop .flagBtn { display: flex; align-items: center; gap: .55em; width: 100%; justify-content: flex-start; }
+  /* Only the SELECTED language spells its name out; the rest are flags alone, so the
+     list reads as a column of flags with one labelled entry. Every button keeps its
+     aria-label and title, so a screen reader still announces all six by name. */
+  #langPop .flagName { display: none; }
+  #langPop .flagBtn.sel .flagName { display: inline; }
   #langPop .flagName { font-family: 'Baloo 2', sans-serif; font-weight: 800;
                        font-size: clamp(13px, 1.7vw, 16px); color: var(--ink); }
+
+  /* The popover lays its options out with grid-auto-flow: column -- one row of six.
+     At phone width that row is wider than the screen, so placePop falls into its
+     "wider than screen -> dead-centre" branch and both end flags sit under the bezel;
+     the last one read as clipped. Below 560px wrap into a 3x2 grid that fits inside
+     the viewport with real margins, and give every flag a 56px touch target (the row
+     version was 45px, under the 48px minimum). */
+  @media (max-width: 560px) {
+    /* One horizontal row, sized so all six fit on a phone. Because only the SELECTED
+       language shows its name, six flags fit across: on a 375px screen each column is
+       ~52px, comfortably over the 48px touch minimum; a 320px phone still gets ~43px. */
+    #langPop {
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: 5px; padding: 8px;
+      width: calc(100vw - 20px); max-width: 420px;
+      box-sizing: border-box;
+    }
+    #langPop .flagBtn {
+      width: 100%; min-height: 52px;
+      flex-direction: column; justify-content: center; gap: 1px;
+      padding: 5px 2px; font-size: 26px;
+    }
+    #langPop .flagBtn .flagName { font-size: 11px; line-height: 1.05; }
+  }
 
   /* the relocated name field and pickers sit in the grown-ups page now */
   .parentPage .nameRow, .parentPage .pickRow { margin: 0; }
@@ -2472,6 +2610,10 @@
   .ranchScreen .rAnswer.right { background: #d8f5e3; border-style: solid; border-color: #2bb673; color: #1d7a4c; }
   .ranchScreen .rAnswer.nope  { animation: answerShake .4s ease-in-out; border-color: #d9534f; }
   .ranchScreen .rPad {
+    /* Count Sheep sets dir="rtl" on its root for Hebrew (js/ranch.js), which mirrored
+       this grid: the pad read 4 3 2 1 / 8 7 6 5 / backspace 0 9. Digits run LTR in every
+       language -- a phone keypad is not mirrored in Hebrew -- so pin the direction. */
+    direction: ltr;
     display: grid; grid-template-columns: repeat(6, 1fr);
     gap: clamp(5px, .9vmin, 10px); flex: 1 1 320px; max-width: 560px;
   }
@@ -2489,7 +2631,10 @@
 
   /* Yako + puppy: a real 4-frame flipbook, not a squashed single image */
   .ranchScreen .rYako {
-    position: absolute; bottom: 0; inset-inline-start: 1%;
+    /* `left`, not `inset-inline-start`: the sheep are placed with physical `left` (see
+       placeGroups in js/ranch.js), so a logical offset threw Yako to the opposite edge
+       in Hebrew -- measured, he jumped from x=4 to x=275 while the flock stayed left. */
+    position: absolute; bottom: 0; left: 1%;
     width: clamp(96px, 17vmin, 210px); aspect-ratio: 408 / 516;
     background: url('ui/yako_poses.png') no-repeat 0% bottom / 400% 100%;
     pointer-events: none; transform-origin: 50% 100%;
@@ -2671,9 +2816,31 @@
     position: absolute; inset: 0; z-index: 8; pointer-events: none; opacity: 0;
     background: linear-gradient(105deg, rgba(255,250,235,0) 38%, rgba(255,248,226,.92) 50%, rgba(255,250,235,0) 62%);
   }
-  #story.book.turning #pageSheet { animation: pageWipe .52s ease-in-out; }
+  /* Five page-turn transitions, picked at random but never the same one twice in a
+     row, so a long story stops feeling like the same flash over and over. All are far
+     softer than the original .92-alpha sweep: a page turn should register at the edge
+     of attention, not wash the picture out. Reduced motion still kills every one of
+     them via the !important rule below. */
+  #story.book #pageSheet.t1 { background: linear-gradient(105deg, rgba(255,250,235,0) 28%, rgba(255,248,226,.34) 50%, rgba(255,250,235,0) 72%); }
+  #story.book #pageSheet.t2 { background: radial-gradient(120% 90% at 50% 50%, rgba(255,249,230,.30), rgba(255,250,235,0) 70%); }
+  #story.book #pageSheet.t3 { background: linear-gradient(185deg, rgba(255,250,235,0) 26%, rgba(255,247,224,.30) 50%, rgba(255,250,235,0) 74%); }
+  #story.book #pageSheet.t4 { background: linear-gradient(255deg, rgba(255,250,235,0) 28%, rgba(255,248,226,.32) 50%, rgba(255,250,235,0) 72%); }
+  #story.book #pageSheet.t5 { background: radial-gradient(130% 100% at 50% 50%, rgba(255,250,235,0) 52%, rgba(255,246,222,.30) 100%); }
 
-  @keyframes pageWipe   { 0% { opacity: 0; transform: translateX(-60%); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateX(60%); } }
+  #story.book.turning #pageSheet.t1 { animation: pageWipe1 .74s ease-in-out; }
+  #story.book.turning #pageSheet.t2 { animation: pageWipe2 .64s ease-in-out; }
+  #story.book.turning #pageSheet.t3 { animation: pageWipe3 .72s ease-in-out; }
+  #story.book.turning #pageSheet.t4 { animation: pageWipe4 .76s ease-in-out; }
+  #story.book.turning #pageSheet.t5 { animation: pageWipe5 .66s ease-in-out; }
+
+  /* t1 drifts diagonally left-to-right; t2 is a warm bloom that never travels; t3 a
+     veil falling top-to-bottom; t4 the diagonal the other way; t5 a soft vignette
+     breathing in from the edges. */
+  @keyframes pageWipe1 { 0% { opacity: 0; transform: translateX(-62%); } 32% { opacity: 1; } 68% { opacity: 1; } 100% { opacity: 0; transform: translateX(62%); } }
+  @keyframes pageWipe2 { 0% { opacity: 0; transform: scale(1.04); } 45% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.985); } }
+  @keyframes pageWipe3 { 0% { opacity: 0; transform: translateY(-55%); } 32% { opacity: 1; } 68% { opacity: 1; } 100% { opacity: 0; transform: translateY(55%); } }
+  @keyframes pageWipe4 { 0% { opacity: 0; transform: translateX(62%); } 32% { opacity: 1; } 68% { opacity: 1; } 100% { opacity: 0; transform: translateX(-62%); } }
+  @keyframes pageWipe5 { 0% { opacity: 0; transform: scale(1.10); } 48% { opacity: 1; transform: scale(1.01); } 100% { opacity: 0; transform: scale(.99); } }
   @keyframes bookArtIn  { 0% { opacity: 0; transform: translate(-50%, -44%) scale(.86); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
   @keyframes bookTextIn { 0% { opacity: 0; transform: translateY(7px); } 100% { opacity: 1; transform: none; } }
 
@@ -2704,7 +2871,24 @@
     display: grid; place-items: center; cursor: pointer;
     animation: introIn .3s ease-out;
   }
+  /* ---- bidirectional text (Hebrew) -------------------------------------------
+     Nothing ever sets a base direction, so Hebrew prose laid out as if it were English:
+     measured, the first glyph of a Hebrew sentence sat 182px from the left of its box
+     instead of flush right, which puts the clause order and the final punctuation on the
+     wrong side. `plaintext` gives each of these blocks its direction from its own first
+     strong character -- Hebrew reads RTL, English is untouched, and the Latin answer
+     letters Hebrew deliberately keeps (A-Z) still sit correctly inside the sentence.
+     Deliberately NOT dir="rtl" on the document: that would mirror the entire UI,
+     including the Count Sheep number pad and Yako's position. */
+  #prompt, #hint, #gameRibbon, #storyTitle, #storyText, #storyTask, .rText {
+    unicode-bidi: plaintext;
+  }
+
   #introFilm[hidden] { display: none; }
+  /* The Sound button is z-index 95 while body.playing -- ABOVE the intro film (70) and in
+     the same bottom-right corner as Skip, so tapping Skip opened the volume mixer instead
+     of skipping the film. A film owns the screen; hide the transport until it ends. */
+  body.introOpen #sound, body.introOpen #volPop { display: none !important; }
   #introFilm video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
   #introFilm .introSkip {
     position: absolute; z-index: 2;
@@ -2768,8 +2952,17 @@
     object-fit: contain; display: block; pointer-events: none;
   }
   .ranchScreen .rDance { display: none; }
-  .ranchScreen .rYako.hasDance.cheer .rDance { display: block; }
-  .ranchScreen .rYako.hasDance.cheer { background-image: none; animation: none; }
+  /* Every mood now has its OWN clip (see MOOD_CLIP in js/ranch.js), so the video shows
+     for all of them -- not just `cheer`. Previously `point`, `idle`, `welcome` and
+     `sorry` all fell through to the ui/yako_poses.png flipbook, which is the off-model
+     orange-shirt Yako: the canvas was rendering the right character underneath while the
+     screen showed the wrong one. Whenever the video is up, the sprite behind it is
+     hidden and its CSS animation is dropped, so only one Yako is ever visible. */
+  .ranchScreen .rYako.hasDance .rDance { display: block; }
+  /* Yako stands at the left edge and the sheep are to his right, so he must always
+     face right. Clips drawn facing left are mirrored (js/ranch.js sets .flipX). */
+  .ranchScreen .rDance.flipX { transform: scaleX(-1); }
+  .ranchScreen .rYako.hasDance { background-image: none; animation: none; }
   @media (prefers-reduced-motion: reduce) { .ranchScreen .rDance { display: none; } }
 
   /* Language + Narrator live on the main menu, under the three big choices */
@@ -2845,12 +3038,6 @@
   }
 
   /* the language name beside the flag: readable, never the emoji's size */
-  .pickBtn .pkName {
-    font-family: 'Baloo 2', sans-serif; font-weight: 800; color: #8a6a35;
-    font-size: clamp(12px, 1.1vw, 15px); line-height: 1;
-    max-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .pickBtn .pkName:empty { display: none; }
   .pickBtn { flex-wrap: nowrap; min-width: 0; }
 
   /* painted sheep (objects/sheep_*.png) replace the old flat SVG */
@@ -2858,12 +3045,11 @@
     display: block; position: relative; width: 100%; height: 100%;
     background-repeat: no-repeat; background-position: center bottom;
     background-size: contain;
-    transform: scale(var(--s, 1)); transform-origin: 50% 90%;
+    transform: scale(var(--s, 1)) scaleX(var(--fx, 1)); transform-origin: 50% 90%;
     filter: drop-shadow(0 6px 5px rgba(70,80,40,.28));
     animation: sheepIdle 4.4s ease-in-out infinite; animation-delay: var(--d, 0ms);
   }
-  .ranchScreen .sheep .shArt.flipped { transform: scale(var(--s, 1)) scaleX(-1); }
-  .ranchScreen .sheep.ping .shArt { animation: sheepCounted .5s ease-out; }
+    .ranchScreen .sheep.ping .shArt { animation: sheepCounted .5s ease-out; }
   @media (prefers-reduced-motion: reduce) { .ranchScreen .sheep .shArt { animation: none !important; } }
 
   /* ---- sheep arriving and leaving (addition / subtraction) ----
@@ -2892,8 +3078,8 @@
   }
   /* a small gait bob so they read as walking rather than sliding */
   @keyframes sheepTrot {
-    0%,100% { transform: scale(var(--s,1)) translateY(0); }
-    50%     { transform: scale(var(--s,1)) translateY(-7%); }
+    0%,100% { transform: scale(var(--s,1)) scaleX(var(--fx,1)) translateY(0); }
+    50%     { transform: scale(var(--s,1)) scaleX(var(--fx,1)) translateY(-7%); }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -3007,9 +3193,9 @@
           <div class="pickRow">
             <div class="picker">
               <button class="pickBtn" id="langPickBtn" aria-haspopup="true" aria-expanded="false">
-                <span class="pkCap">Language</span><span class="pkVal" id="langVal">🇬🇧</span><span class="pkName" id="langName"></span><span class="chev">▾</span>
+                <span class="pkCap">Language</span><span class="pkVal" id="langVal">🇬🇧</span><span class="chev">▾</span>
               </button>
-              <div class="pickPop" id="langPop" role="menu" aria-label="Choose language">
+              <div class="pickPop" id="langPop" role="menu" aria-label="Choose language"><button type="button" class="pickClose" aria-label="Close">×</button>
                 <button class="flagBtn" data-lang="en-GB" title="English" aria-label="English">🇬🇧<span class="flagName">English</span></button>
                 <button class="flagBtn" data-lang="fr-FR" title="Français" aria-label="French">🇫🇷<span class="flagName">Français</span></button>
                 <button class="flagBtn" data-lang="es-ES" title="Español" aria-label="Spanish">🇪🇸<span class="flagName">Español</span></button>
@@ -3022,7 +3208,7 @@
               <button class="pickBtn" id="personaPickBtn" aria-haspopup="true" aria-expanded="false">
                 <span class="pkCap">Narrator</span><span class="pkVal" id="personaVal">👩</span><span class="chev">▾</span>
               </button>
-              <div class="pickPop" id="personaPop" role="menu" aria-label="Choose narrator">
+              <div class="pickPop" id="personaPop" role="menu" aria-label="Choose narrator"><button type="button" class="pickClose" aria-label="Close">×</button>
                 <button class="personaBtn" data-persona="mom" data-name="Mom" aria-label="Mom voice">👩</button>
                 <button class="personaBtn" data-persona="dad" data-name="Dad" aria-label="Dad voice">👨</button>
                 <button class="personaBtn" data-persona="grandpa" data-name="Grandpa" aria-label="Grandpa voice">👴</button>
@@ -3182,7 +3368,7 @@
       <div id="fbGood"></div>
       <div id="fbBad"></div>
       <button id="logo" class="hotspot" title="Back to menu" aria-label="Back to menu"></button>
-      <button id="exit" class="hotspot" title="Menu" aria-label="Menu"></button>
+      <button id="exit" class="hotspot" title="Back to menu" aria-label="Back to menu"></button>
     </div>
     <div id="yako">👦🐕</div>
     <div id="buddy"></div>
@@ -3457,7 +3643,7 @@
   let mode = 'letters';
   let playMode = 'practice';    // 'campaign' (START button, auto-advance) | 'practice' (picked one lesson)
   let locked = false;
-  let roundTimer = null;
+  let roundTimer = null, startTimer = null;
   let leaveTimer = null;
   let lastTarget = null;
   let playerName = '';
@@ -3474,12 +3660,17 @@
   let totalStars = 0;
   let winTimer = null, fbTimer = null;
   let hintTimer = null, hintStage = 0;   // 0 = hidden, 1 = 9-key cluster, 2 = exact key revealed
-  const HINT_DELAYS = { cluster: 5000, exact: 4000 };   // idle ms before each help stage
+  // idle ms before each help stage. `choice` is the single idle stage for picture/word
+  // pickers, which have no keyboard to hint on: longer, because several of them are
+  // listening lessons and the prompt itself takes a few seconds to play.
+  const HINT_DELAYS = { cluster: 5000, exact: 4000, choice: 12000 };
+  // A level that went badly (see completeLevel) is replayed ONCE with help switched on
+  // from the start -- easier, not merely again -- and that replay is never gated.
+  let assistRound = false;
 
   // ---------- localStorage helpers ----------
   function getNum(k) { try { const v = localStorage.getItem(k); return v == null ? null : parseFloat(v); } catch (e) { return null; } }
   function setNum(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) {} }
-  function fmt(sec) { return (Math.round(sec * 10) / 10).toFixed(1); }
 
   // ---------- Rewards: sticker collection + daily streak ----------
   // A sea-and-adventure sticker book. Star stickers unlock as the child's total
@@ -3832,12 +4023,25 @@
   function buildListen() {
     const Lr = pick(LETTERS); const pf = phonFor(Lr);
     const word = pf[0], emoji = pf[1], snd = pf[2] || '';
+    // This card shows ONLY a picture, so a child who missed the spoken prompt had no way
+    // to hear it again (the old in-card #replay is retired, and the one speaker glyph left
+    // on screen opens the volume mixer). Same speaker the other listening lessons use.
+    // It speaks the prompt itself rather than calling announce(), and it is re-added on
+    // reveal because revealAnswer() rewrites the card.
+    const SPK = '<button type="button" class="speakerBtn" aria-label="Hear it again">🔊</button>';
+    function sayIt() { sayPrompt('sound_' + Lr, L().sound(Lr, word, snd), { rate: 0.95 }); }
+    function wireSpeaker() {
+      const sb = targetEl.querySelector('.speakerBtn');
+      if (sb) sb.addEventListener('click', e => { e.stopPropagation(); sayIt(); });
+    }
     return { answer: Lr, kind: 'letter', name: 'lsn_' + Lr, style: 'listen', sound: snd, word: word, emoji: emoji,
       render() { targetEl.style.color = '';
-        targetEl.innerHTML = '<div class="phonCol"><span class="phonPic listenPic">' + emoji + '</span></div>'; },
+        targetEl.innerHTML = '<div class="phonCol listenCol"><span class="phonPic listenPic">' + emoji + '</span>' + SPK + '</div>';
+        wireSpeaker(); },
       revealAnswer() {   // hint stage 2: reveal the letter above the picture
-        targetEl.innerHTML = '<div class="phonCol"><span class="phonLetter">' + Lr + '</span>' +
-          '<span class="phonPic">' + emoji + '</span></div>';
+        targetEl.innerHTML = '<div class="phonCol listenCol"><span class="phonLetter">' + Lr + '</span>' +
+          '<span class="phonPic">' + emoji + '</span>' + SPK + '</div>';
+        wireSpeaker();
       } };
   }
   // ----- Listen & Match: hear a letter/number that is NEVER shown; match it on the
@@ -4052,12 +4256,22 @@
   function setSceneBg(scene) {   // scene = 'scenes/<id>.png'; the living loop is the matching .mp4
     const el = document.getElementById('sceneBg'); if (!el) return;
     // A .jpg scene is a still UNLESS a matching loop has been produced for it.
-    // SCENE_LOOPS names the ones that have; everything else shows the poster only,
+    // SCENE_LOOPS names the ones that have; everything else shows the still only,
     // so a scene without a loop never fires a 404 for a missing .mp4.
+    // Paint the still as a CSS BACKGROUND rather than relying on the <video poster>.
+    // A <video> that has a poster but no src sits in networkState NETWORK_EMPTY, and
+    // Safari paints nothing at all in that state (Chromium's behaviour is version
+    // dependent) -- which blanked the backdrop on four of the five Music lessons.
+    // A CSS background renders in every browser, shows instantly, and stays visible
+    // underneath if a loop ever fails to load.
+    if (el.dataset.bg !== scene) {
+      el.dataset.bg = scene;
+      el.style.backgroundImage = 'url("' + scene.replace(/"/g, '\\"') + '")';
+    }
     if (/\.jpg$/i.test(scene) && !SCENE_LOOPS.has(scene.replace(/^scenes\/|\.jpg$/g, ''))) {
       if (el.dataset.still === scene) return;
       el.dataset.still = scene;
-      el.poster = scene;
+      el.removeAttribute('poster');              // the CSS background is the still now
       el.removeAttribute('src');                 // stop the previous place's loop
       try { el.load(); } catch (e) {}
       return;
@@ -4188,6 +4402,8 @@
       choicesEl.appendChild(div);
     });
     balanceChoiceRows();
+    // A reveal rebuilds these buttons; keep an already-earned hint pulse on the new ones.
+    if (hintStage >= 2 && !locked) hintChoice();
   }
   // If the note buttons don't all fit on one line, split them into two BALANCED rows
   // (7 → 4+3, 5 → 3+2) instead of leaving a single note stranded on its own line.
@@ -4377,12 +4593,14 @@
     game.classList.remove('choices-mode');
     clearFeedback();                 // both cards dim until they answer
     clearEar(); targetWrong = 0;     // reset the Listen & Match repeat/reveal state
+    hintStage = 0;            // before render: a re-rendered picker re-applies a live hint
     next.render();
     if (next.prompt) promptEl.textContent = next.prompt;   // per-challenge prompt override (Objects)
     clearTimeout(leaveTimer);
     playEnter();                                           // the new answer graphic flies into the card
     hintStage = 0;
     clearKeyHighlights();
+    assistHint();
     scheduleHint();
     announce();
   }
@@ -4479,13 +4697,37 @@
     if (challenge.revealAnswer) challenge.revealAnswer();
   }
   function clearHintTimer() { clearTimeout(hintTimer); hintTimer = null; }
+  // Picker lessons (Language Island, the music modes, and every Animals/Shapes/Colors
+  // lesson in the pre-reader "Number" answer style) hide the keyboard, so the key hints
+  // above cannot help there. Point at the right option instead, with the same pulse
+  // Story Time uses. Re-rendering the choices for the next target clears it.
+  function hintChoice() {
+    if (!challenge || !challenge.choices) return;
+    const el = choicesEl.querySelector('.choice[data-number="' + challenge.answer + '"]');
+    if (el) el.classList.add('stHint');
+  }
+  // On an assisted retry every keyboard target starts with the 9-key cluster already lit.
+  function assistHint() {
+    if (!assistRound || !challenge || challenge.choices || mode === 'free' || mode === 'earmatch') return;
+    hintStage = 1; nearKeysHint();
+  }
   // Escalating help: after 5s idle show the 9-key cluster, then after 4 more
   // idle seconds reveal the exact key & the answer. Each keypress restarts the
   // current countdown (so it only helps when the child is stuck, not guessing).
   function scheduleHint() {
     clearHintTimer();
-    if (!challenge || mode === 'free' || mode === 'earmatch' || challenge.choices || locked || hintStage >= 2) return;
-    const delay = hintStage === 0 ? HINT_DELAYS.cluster : HINT_DELAYS.exact;
+    if (!challenge || mode === 'free' || mode === 'earmatch' || locked || hintStage >= 2) return;
+    // Picker lessons used to bail out here, which left nine lessons with no idle help at
+    // all. They get one stage: after a longer wait, pulse the right option.
+    if (challenge.choices) {
+      hintTimer = setTimeout(() => { hintStage = 2; hintChoice(); }, HINT_DELAYS.choice);
+      return;
+    }
+    // On an assisted retry stage 1 is pre-lit, not earned by waiting, so the answer key
+    // still takes the full idle time (5s + 4s) rather than appearing 4s into the prompt.
+    const preLit = assistRound && hintStage === 1 && targetWrong === 0;
+    const delay = hintStage === 0 ? HINT_DELAYS.cluster
+      : preLit ? HINT_DELAYS.cluster + HINT_DELAYS.exact : HINT_DELAYS.exact;
     hintTimer = setTimeout(() => {
       if (hintStage === 0) { hintStage = 1; nearKeysHint(); scheduleHint(); }
       else if (hintStage === 1) { hintStage = 2; revealAnswerKey(); }
@@ -4497,8 +4739,12 @@
       setTimeout(() => k.classList.remove('hit-correct', 'hit-wrong'), 650); }
   }
   keyboardEl.addEventListener('click', e => {
-    const k = e.target.closest('.key.active');
-    if (!k || mode === 'free') return;
+    // In Free Play every key is live (there is no "answer"), so match .key too -- and a
+    // tapped key must do exactly what a pressed key does, or the mode is dead on any
+    // device without a physical keyboard.
+    const k = e.target.closest('.key.active') || (mode === 'free' ? e.target.closest('.key') : null);
+    if (!k) return;
+    if (mode === 'free') { freePlayKey({ key: k.dataset.key }); return; }
     tryAnswer(k.dataset.key);
   });
 
@@ -4708,6 +4954,7 @@
     clearEar();               // stop the current melody repeat (it restarts below with only the notes left)
     clearHintTimer();
     flashKey(pressed, true);
+    flashPanel(true);
     popChar(pressed, '#2bb673');
     playChime();
     challenge.idx++;
@@ -4715,9 +4962,11 @@
     // reveal progress and move to the next letter/digit
     challenge.answer = challenge.seq[challenge.idx];
     game.classList.toggle('num-answer', /^[0-9]$/.test(challenge.answer));
+    hintStage = 0; targetWrong = 0;   // reset before render (see renderNoteChoices)
     challenge.render();
     clearKeyHighlights();
-    hintStage = 0; scheduleHint();
+    hintStage = 0; targetWrong = 0;   // misses are counted per letter of the word, not per word
+    assistHint(); scheduleHint();
     if (mfb) { mfb.className = 'show good'; mfb.innerHTML = '<b>Nice!</b><span>Keep going!</span>'; }
     if (mode === 'melody') {
       // Replay only the notes STILL to go, repeating, so the child hears what comes next.
@@ -4734,6 +4983,7 @@
     if (finished) levelElapsed = (performance.now() - levelStartTime) / 1000;
     challenge.revealAll();
     clearKeyHighlights();
+    choicesEl.querySelectorAll('.stHint').forEach(el => el.classList.remove('stHint'));
     bumpPraise();                               // a completed word/number climbs the praise ladder too
     celebrateTarget();                          // the finished word / number bounces
     const w = challenge.word;
@@ -4744,7 +4994,7 @@
     if (mode === 'melody') {
       if (mfb) { mfb.className = 'show good'; mfb.innerHTML = '<b>' + w + '! 🎶</b><span>You played the melody!</span>'; }
       playMelody(challenge.seq);                                        // play the whole tune back-to-back as the reward
-      playPersona(cheerKeys(), nextCheer(), { rate: 1.0 });
+      playPersona(cheerKeys(), pick(cheerTexts()), { rate: 1.0 });
     } else if (mode === 'chords') {
       if (mfb) { mfb.className = 'show good'; mfb.innerHTML = '<b>' + w + '! 🎶</b><span>You made a chord!</span>'; }
       playTone(noteFreqs(challenge.seq), { dur: 1.5 });                 // ring the full chord in triumph
@@ -4778,7 +5028,19 @@
   // Recorded-clip pools sized to the current language's phrase list, so the child hears
   // lots of DIFFERENT "great job!" / "try again!" lines (a real-person feel). Missing
   // clips fall back to the spoken synth line automatically.
-  function cheerKeys() { const n = ((L().cheers || []).length) || 8; return Array.from({ length: n }, (_, i) => 'cheer_' + (i + 1)); }
+  // Retired praise slots, by 1-based index into L().cheers. The slot is NOT deleted from
+  // the array: cheer_N.mp3 is addressed by index, so removing an entry would renumber
+  // every later line onto the wrong recording. Filtering here removes it from both the
+  // recorded rotation and the synth fallback, in all six languages at once.
+  //   15 — "You're amazing!" — owner asked that the character never say this line.
+  const RETIRED_CHEERS = new Set([15]);
+  function cheerIdx() {
+    const n = ((L().cheers || []).length) || 8;
+    return Array.from({ length: n }, (_, i) => i + 1).filter(i => !RETIRED_CHEERS.has(i));
+  }
+  function cheerKeys() { return cheerIdx().map(i => 'cheer_' + i); }
+  // the spoken fallback must drop the same line, or a missing clip would speak it anyway
+  function cheerTexts() { const a = L().cheers || ['Great job!']; return cheerIdx().map(i => a[i - 1]).filter(Boolean); }
   function tryKeys()   { const n = ((L().tries  || []).length) || 0; return n ? Array.from({ length: n }, (_, i) => 'try_' + (i + 1)) : ['try']; }
   // Escalating praise: praiseLevel climbs one tier per correct answer and eases
   // back after a miss, so encouragement grows from "You're right!" up to
@@ -4790,7 +5052,7 @@
   function playRampCheer(rate) {
     const list = rampList();
     const tier = Math.max(1, Math.min(praiseLevel, list.length));
-    playPersona('ramp_' + tier, list[tier - 1] || nextCheer(), { rate: rate || 1.0 });     // recorded clip, synth fallback
+    playPersona('ramp_' + tier, list[tier - 1] || pick(cheerTexts()), { rate: rate || 1.0 });     // recorded clip, synth fallback
   }
   function correct(pressed) {
     stopAllSounds();
@@ -4806,12 +5068,14 @@
     if (challenge.revealAnswer) challenge.revealAnswer();   // show what it was
     clearKeyHighlights();
     popChar(pressed, '#2bb673');
-    if (challenge.choices) highlightChoice(challenge.answer, true);
+    if (challenge.choices) { highlightChoice(challenge.answer, true);
+      choicesEl.querySelectorAll('.stHint').forEach(el => el.classList.remove('stHint')); }
     celebrateTarget();                          // the answer bounces/wiggles
     const bl = targetEl.querySelector('.bigletter');
     if (bl) bl.style.color = '#2bb673';
     if (challenge.style === 'plain') targetEl.style.color = '#2bb673';
 
+    flashPanel(true);
     confetti();
     showBuddy(finished ? 'last' : buddyTier(levelStars, STARS_PER_LEVEL));
     showFeedback(true);
@@ -4835,9 +5099,20 @@
     if (challenge.choices)            return t.again();   // number picker + all Language Island modes
     return t.wrong(t.dk(String(pressed).toUpperCase()), challenge.answer);
   }
+  // Tint the question card for a moment (see #panel.fbMiss / .fbHit).
+  let panelFlashT = null;
+  function flashPanel(ok) {
+    const pn = document.getElementById('panel'); if (!pn) return;
+    clearTimeout(panelFlashT);
+    pn.classList.remove('fbMiss', 'fbHit');
+    void pn.offsetWidth;                       // restart the transition on back-to-back answers
+    pn.classList.add(ok ? 'fbHit' : 'fbMiss');
+    panelFlashT = setTimeout(() => pn.classList.remove('fbMiss', 'fbHit'), ok ? 900 : 1200);
+  }
   function wrong(keyPressed) {
     stopAllSounds();
     levelMistakes++;
+    flashPanel(false);
     easePraise();                               // a miss eases the praise ladder back down
     popChar(keyPressed, '#e0466b');
     if (challenge.choices) highlightChoice(keyPressed, false);
@@ -4847,8 +5122,20 @@
     targetEl.style.transform = 'scale(0.94)';
     setTimeout(() => { targetEl.style.transform = 'scale(1)'; }, 150);
     playPersona(tryKeys(), wrongPhrase(keyPressed));   // real-voice "try again" — random from the pool (synth fallback)
+    targetWrong++;
     // Listen & Match: after 2 wrong guesses, finally reveal the hidden letter/number
-    if (mode === 'earmatch' || mode === 'pitchlisten') { targetWrong++; if (targetWrong >= 2 && challenge.revealAnswer) challenge.revealAnswer(); }
+    if (mode === 'earmatch' || mode === 'pitchlisten') { if (targetWrong >= 2 && challenge.revealAnswer) challenge.revealAnswer(); }
+    // The hint ladder used to climb on IDLE time only, and every wrong press restarted
+    // the clock at the same stage -- so a child mashing keys (stuck, not guessing) got
+    // no help at all, while one who sat still was shown the answer. Failing now climbs
+    // the same ladder: 2 misses light the nearby keys, 3 reveal the answer. Picker
+    // lessons pulse the right option after 2 (after 1 on an assisted retry).
+    if (challenge.choices) {
+      if (targetWrong >= (assistRound ? 1 : 2)) { hintStage = 2; hintChoice(); }
+    } else if (mode !== 'free' && mode !== 'earmatch') {
+      if (targetWrong >= 3 && hintStage < 2) { hintStage = 2; revealAnswerKey(); }
+      else if (targetWrong >= 2 && hintStage < 1) { hintStage = 1; nearKeysHint(); }
+    }
     scheduleHint();   // restart the idle countdown toward the next hint
   }
 
@@ -4871,29 +5158,26 @@
     const isBest = (prevBest == null) || (levelElapsed < prevBest);
     if (isBest) setNum(bestKey, levelElapsed);
     setNum(lastKey, levelElapsed);
-    const bestShown = isBest ? levelElapsed : prevBest;
     const faster = prevLast != null && (prevLast - levelElapsed) > 0.05;
     const slower = prevLast != null && (levelElapsed - prevLast) > 0.05;
-
-    let improve = '';
-    if (prevLast != null) {
-      const d = prevLast - levelElapsed;
-      if (d > 0.05) improve = "That's " + fmt(d) + " seconds faster than last time!";
-      else if (d < -0.05) improve = "A little slower than last time — keep practicing!";
-      else improve = "About the same as last time!";
-    }
-    if (isBest && prevBest != null) improve = "New best time! " + improve;
+    // The time, best time and seconds-faster lines used to be printed on this card. They
+    // are still RECORDED above (the grown-ups progress page reads yako_best_/yako_sum_/
+    // yako_count_), but a stopwatch and a tally of misses are no use to a pre-reader,
+    // and all of it was hardcoded English in a six-language game.
 
     // Coaching verdict: mistakes matter most, then speed vs their own last run.
     const V = L().verdicts;
     let vKey;
     if (levelMistakes === 0 && isBest && prevBest != null) vKey = 'best';
     else if (levelMistakes === 0) vKey = 'perfect';
-    else if (levelMistakes > 2)   vKey = 'practice';
+    else if (levelMistakes > 2 && !(playMode === 'campaign' && assistRound)) vKey = 'practice';
     else if (faster)              vKey = 'faster';
     else if (slower)              vKey = 'slower';
     else                          vKey = 'good';
-    const gated = levelMistakes > 2;                    // too many misses → practice this one again
+    // Too many misses -> practice this one again, ONCE, with the hints switched on
+    // (assistRound). The replay itself is never gated, so a child cannot be looped on the
+    // same level, and the card always offers a way forward as well.
+    const gated = levelMistakes > 2 && !assistRound;
     const nextIdx = lessonIdx(mode) + 1;
     const isCampaign = playMode === 'campaign';
     const lastLesson = nextIdx >= LESSONS.length;
@@ -4902,7 +5186,8 @@
     if (isCampaign) {
       defaultWinAct = gated ? 'repeat' : (lastLesson ? 'finish' : 'advance');
       buttons = gated
-        ? '<button class="winBtn" data-act="repeat">💪 Try this lesson again</button>'
+        ? '<button class="winBtn" data-act="repeat">💪 Try this lesson again</button>' +
+          (lastLesson ? '' : '<button class="winBtn alt" data-act="advance">▶ Next lesson: ' + LESSONS[nextIdx][1] + '</button>')
         : (lastLesson
             ? '<button class="winBtn" data-act="finish">🏆 You did every lesson!</button>'
             : '<button class="winBtn" data-act="advance">▶ Next lesson: ' + LESSONS[nextIdx][1] + '</button>');
@@ -4917,15 +5202,13 @@
         '<video class="winYako" src="video/cheer.mp4" poster="yako_cheer.png" muted loop playsinline autoplay preload="auto" aria-hidden="true"></video>' +
         '<div class="winTitle">' + lessonName(mode) + ' — Level ' + level + ' complete!</div>' +
         '<div class="winStars">★★★★★</div>' +
-        '<div class="winTime">Time: ' + fmt(levelElapsed) + 's</div>' +
-        '<div class="winBest">Best: ' + fmt(bestShown) + 's</div>' +
-        '<div class="winMist">' + (levelMistakes === 0 ? 'No mistakes! 🌟' : 'Mistakes: ' + levelMistakes) + '</div>' +
-        (improve ? '<div class="winImprove">' + improve + '</div>' : '') +
+        (levelMistakes === 0 ? '<div class="winMist">No mistakes! 🌟</div>' : '') +
         (newStickers.length ? '<div class="winSticker">🎉 New sticker: <span class="wsEmoji">' + newStickers[0].emoji + '</span> ' + newStickers[0].name + '!</div>' : '') +
         '<div class="winVerdict">' + V[vKey] + '</div>' +
         '<div class="winBtns">' + buttons + '</div>' +
       '</div>';
     winEl.classList.add('show');
+    winShownAt = performance.now();
     winEl.querySelectorAll('.winBtn').forEach(b =>
       b.addEventListener('click', e => { e.stopPropagation(); finishWin(b.dataset.act); }));
 
@@ -4943,10 +5226,18 @@
     // full spoken chain (level + verdict + what's-next) to finish uncut.
     winTimer = setTimeout(() => finishWin(defaultWinAct), isCampaign ? 13000 : 11000);
   }
+  // The card lands while the child's hands are still going -- on the keys, by design, or
+  // patting the screen at the confetti -- and any tap or keypress used to dismiss it at
+  // once, cutting the celebration and the spoken verdict. Ignore stray input for a
+  // moment after it appears; the card's own buttons are deliberate and stay immediate.
+  let winShownAt = 0;
+  const WIN_GRACE_MS = 1500;
+  const winTooFresh = () => performance.now() - winShownAt < WIN_GRACE_MS;
   function finishWin(act) {
     clearTimeout(winTimer);
     if (!winEl.classList.contains('show')) return;
     winEl.classList.remove('show');
+    assistRound = (act === 'repeat');          // only a gated replay runs with the hints on
     if (act === 'finish') { finishCampaign(); return; }
     if (act === 'home')   { backToMenu(); return; }         // campaign-finale card → menu
     if (act === 'advance' || act === 'nextlesson') {
@@ -4977,13 +5268,14 @@
         '<div class="winBtns"><button class="winBtn" data-act="home">🏖️ Back to the beach</button></div>' +
       '</div>';
     winEl.classList.add('show');
+    winShownAt = performance.now();
     winEl.querySelector('.winBtn').addEventListener('click', e => { e.stopPropagation(); finishWin('home'); });
     confetti(); showBuddy('last'); playChime(); playApplause(5);
     playPersonaChain(['level', 'cheer_8', 'verdict_perfect'], L().verdicts.perfect, { rate: 1.0 });
     clearTimeout(winTimer);
     winTimer = setTimeout(() => finishWin('home'), 14000);
   }
-  winEl.addEventListener('click', () => finishWin(defaultWinAct));
+  winEl.addEventListener('click', () => { if (winTooFresh()) return; finishWin(defaultWinAct); });
 
   // ================= Story Time =================
   // A self-contained storybook player, parallel to the lesson game. Stories live in
@@ -5021,13 +5313,19 @@
     const png = 'scenes/' + id + (SCENE_PNG.has(id) ? '.png' : '.jpg');
     if (storyBgEl.dataset.scene === id) return;          // already showing this view
     storyBgEl.dataset.scene = id;
-    storyBgEl.poster = png;
-    if (!SCENE_MP4.has(id)) {                            // a painted still: poster only
+    // Paint the plate as a CSS background, not the <video poster>. A <video> holding a
+    // poster but no src sits in networkState NETWORK_EMPTY and Safari paints nothing at
+    // all in that state -- which blanked the storybook backdrop on every still scene.
+    // Same defect that blanked the Music lesson scenes; same fix.
+    storyBgEl.style.backgroundImage = 'url("' + png.replace(/"/g, '\\"') + '")';
+    if (!SCENE_MP4.has(id)) {                            // a painted still, no loop
       try { storyBgEl.pause(); } catch (e) {}
+      storyBgEl.removeAttribute('poster');
       storyBgEl.removeAttribute('src');
       try { storyBgEl.load(); } catch (e) {}
       return;
     }
+    storyBgEl.poster = png;
     storyBgEl.src = 'scenes/' + id + '.mp4?v=' + SCENE_V;
     try { storyBgEl.load(); } catch (e) {}
     storyBgEl.play().catch(() => {});
@@ -5097,7 +5395,11 @@
   ];
   let reelSoundEl = null;
   let reelWrap = null, reelVids = null, reelCur = 0, reelCap = null, reelIdx = 0,
-      reelGuard = null, reelSwap = null;
+      reelGuard = null, reelSwap = null, reelPlaySeq = 0;
+  // Narration state for the "let the line finish" rule in playReel. reelVoiceBusy is
+  // true while a recorded line is still sounding; reelPending holds the ONE line
+  // waiting behind it; reelVoiceSeq invalidates the onend of a line we have since cut.
+  let reelVoiceBusy = false, reelPending = null, reelVoiceSeq = 0, reelVoiceGuard = null;
   // Two interchangeable players so one clip can dissolve into the next. Only the element
   // that is currently on screen is allowed to drive the reel forward, otherwise the one
   // fading out would fire 'ended' and skip a scene.
@@ -5154,15 +5456,47 @@
   }
   // `how` is 'auto' when a clip ran to its end — that transition is a slow, deliberate
   // dissolve. A tap or a key press is a deliberate skip, so it cuts over quickly instead.
+  // Speak one reel line, tracking when it ends so the next scene can wait for it.
+  function reelSpeak(item) {
+    const line = item.vk && REEL_SAY[item.vk];
+    if (!line) return;
+    const mine = ++reelVoiceSeq;
+    reelVoiceBusy = true;
+    const done = () => {
+      if (mine !== reelVoiceSeq) return;        // superseded by a cut or a newer line
+      clearTimeout(reelVoiceGuard); reelVoiceGuard = null;
+      reelVoiceBusy = false;
+      const q = reelPending; reelPending = null;
+      if (q) reelSpeak(q);
+    };
+    // onend should always fire, but a media error that never surfaces would otherwise
+    // latch reelVoiceBusy and leave the rest of the film silent -- so release it anyway.
+    clearTimeout(reelVoiceGuard);
+    reelVoiceGuard = setTimeout(done, 20000);
+    try {
+      playPersona(item.vk, item.say || line,
+                  { rate: 0.98, from: item.from, to: item.to, onend: done });
+    } catch (e) { clearTimeout(reelVoiceGuard); reelVoiceBusy = false; reelPending = null; }
+  }
+  // Drop whatever is sounding or waiting (a tapped skip, or leaving the reel).
+  function reelVoiceReset() {
+    reelVoiceSeq++; reelVoiceBusy = false; reelPending = null;
+    clearTimeout(reelVoiceGuard); reelVoiceGuard = null;
+  }
+
   function playReel(i, how) {
-    if (!reelWrap) return;
+    // A pending 'canplay' from a clip the child has already skipped past would still
+    // fire its reveal() -- swapping in the wrong scene and speaking that clip's line
+    // over the current one. Stamp each call and let a superseded reveal do nothing.
+    const myPlay = ++reelPlaySeq;
+    if (!reelWrap || reelWrap.hidden) return;   // closed film: a late callback must not restart it
     clearTimeout(reelGuard); clearTimeout(reelSwap);
     if (i < 0) i = 0;                                   // stepping back from the first clip replays it
     if (i >= WATCH_REEL.length) { endReel(); return; }
     reelIdx = i;
     const item = WATCH_REEL[i];
     const ms = (how === 'auto') ? 600 : 200;
-    if (how !== 'auto') { try { A.stopVoice(); } catch (e) {} }   // a tapped skip cuts the line now
+    if (how !== 'auto') { reelVoiceReset(); try { A.stopVoice(); } catch (e) {} }   // a tapped skip cuts the line now
     const inc = reelVids[reelCur ^ 1];
     reelCur ^= 1;                                       // `inc` is the on-screen clip from here on
     reelVids[reelCur ^ 1].style.zIndex = '1';
@@ -5176,9 +5510,9 @@
     reelWrap.classList.toggle('finale', !!item.last);
     inc.src = 'video/' + item.f + '.mp4';
     try { inc.load(); } catch (e) {}
-    let shown = false;
+    let shown = false;   // and see myPlay: a superseded reveal must not fire
     const reveal = () => {
-      if (shown) return;
+      if (shown || myPlay !== reelPlaySeq) return;   // superseded by a newer clip
       shown = true;
       void inc.offsetWidth;                             // flush, or the 0 -> 1 transition is skipped
       inc.classList.add('on');
@@ -5189,7 +5523,13 @@
       // `say` overrides the synth fallback when this shot plays only PART of a clip --
       // otherwise a missing recording would speak the whole line over a segment.
       if (line) {
-        try { playPersona(item.vk, item.say || line, { rate: 0.98, from: item.from, to: item.to }); } catch (e) {}
+        // When the film rolls on BY ITSELF, a line that runs past its shot is allowed to
+        // finish over the next one -- cutting narration mid-word just to stay in sync
+        // reads as a glitch. The waiting line is held and spoken when this one ends.
+        // A tapped skip is the opposite: the child asked for that scene, so the old line
+        // is already cut (above) and the new one starts immediately.
+        if (how === 'auto' && reelVoiceBusy) reelPending = item;   // only ever the latest
+        else reelSpeak(item);
       }
     };
     // Hold the previous scene until the next one actually has a frame to show, so a slow
@@ -5197,7 +5537,22 @@
     if (inc.readyState >= 2) reveal();
     else inc.addEventListener('canplay', reveal, { once: true });
     const pr = inc.play();
-    if (pr && pr.catch) pr.catch(() => playReel(i + 1, 'auto'));
+    // A rejected play() is NOT always a broken clip. AbortError just means a newer clip
+    // took over this player (a tap while loading); NotAllowedError means the phone refused
+    // to autoplay (iPhone Low Power Mode). Skipping on those is what dropped scenes: hold
+    // the clip on screen instead, and the next tap (a real gesture) plays it.
+    if (pr && pr.catch) pr.catch(err => {
+      if (myPlay !== reelPlaySeq || !reelWrap || reelWrap.hidden) return;
+      const n = err && err.name;
+      if (n === 'AbortError') return;
+      if (n === 'NotAllowedError') {
+        reveal(); clearTimeout(reelGuard);
+        const again = () => { if (myPlay === reelPlaySeq) { const p2 = inc.play(); if (p2 && p2.catch) p2.catch(() => {}); } };
+        reelWrap.addEventListener('click', again, { once: true });
+        return;
+      }
+      playReel(i + 1, 'auto');
+    });
     // watchdog: if a clip neither plays nor errors, move on rather than hang
     reelGuard = setTimeout(() => playReel(i + 1, 'auto'), 34000);
   }
@@ -5212,11 +5567,13 @@
   }
   function endReel() {
     if (!reelWrap || reelWrap.hidden) return;
+    reelPlaySeq++;                                      // invalidate any pending reveal / play() callback
     clearTimeout(reelGuard); reelGuard = null;
     clearTimeout(reelSwap); reelSwap = null;
     reelWrap.hidden = true;
     document.body.classList.remove('reelOpen');
     document.removeEventListener('keydown', reelKey, true);
+    reelVoiceReset();
     try { A.stopVoice(); } catch (e) {}                 // never let a line outlive the film
     if (typeof fadeMusicDuck === 'function') fadeMusicDuck(1, 900);
     reelVids.forEach(v => {
@@ -5337,7 +5694,7 @@
   function storyCheer() {
     try { playChime(); } catch (e) {}
     try { confetti(); } catch (e) {}
-    playPersona(cheerKeys(), pick(L().cheers), { rate: 1.05 });   // random recorded cheer (synth fallback)
+    playPersona(cheerKeys(), pick(cheerTexts()), { rate: 1.05 });   // random recorded cheer (synth fallback)
   }
   function storyAward() {
     totalStars = (getNum('yako_points') || 0) + 1;
@@ -5367,7 +5724,8 @@
   // Reveal the answer as a gentle nudge after a couple of wrong taps (kids shouldn't get stuck).
   function maybeHint(correctEl) { if (beatWrongs >= 2 && correctEl) correctEl.classList.add('stHint'); }
 
-  let pageTurnTimer = null;
+  let pageTurnTimer = null, lastPageWipe = 0;
+  const pageSheetEl = document.getElementById('pageSheet');
   function renderBeat() {
     stopPeeking();
     if (!curStory) return;
@@ -5377,10 +5735,22 @@
     // a paper wipe on every beat, so moving on feels like turning a page
     if (storyEl) {
       storyEl.classList.remove('turning');
+      // one of the five wipes, excluding the one just used, so two turns in a row
+      // never look identical
+      if (pageSheetEl) {
+        var pick;
+        if (!lastPageWipe) pick = 1 + ((Math.random() * 5) | 0);   // first turn: any of 1..5
+        else {                                                    // later: 1..5 minus the last
+          pick = 1 + ((Math.random() * 4) | 0);
+          if (pick >= lastPageWipe) pick++;
+        }
+        lastPageWipe = pick;
+        pageSheetEl.className = 't' + pick;
+      }
       void storyEl.offsetWidth;                 // restart the animation
       storyEl.classList.add('turning');
       clearTimeout(pageTurnTimer);
-      pageTurnTimer = setTimeout(function () { storyEl.classList.remove('turning'); }, 600);
+      pageTurnTimer = setTimeout(function () { storyEl.classList.remove('turning'); }, 820);
     }
     renderDots();
     if (B.scene) setStoryArea(B.scene, curBeat); else applyStoryView(curBeat);
@@ -5719,6 +6089,7 @@
     if (!introWrap || introWrap.hidden) return;
     clearTimeout(introGuard); introGuard = null;
     introWrap.hidden = true;
+    document.body.classList.remove('introOpen');
     document.removeEventListener('keydown', introKey, true);
     try { introVideo.pause(); introVideo.removeAttribute('src'); introVideo.load(); } catch (e) {}
     try { A.stopVoice(); } catch (e) {}      // don't let the intro line run under the story
@@ -5741,6 +6112,7 @@
     introVideo.poster = 'video/' + name + '.jpg';
     introVideo.src = 'video/' + name + '.mp4';
     introWrap.hidden = false;
+    document.body.classList.add('introOpen');                  // hides the transport (see CSS)
     document.addEventListener('keydown', introKey, true);      // any key skips
     if (typeof fadeMusicDuck === 'function') fadeMusicDuck(0.25, 300);
     // Watchdog: if the video never starts or never fires `ended`, move on anyway.
@@ -5910,7 +6282,12 @@
     if (storyEl && storyEl.classList.contains('show')) { storyKey(e); return; }   // Story Time owns the keyboard
     if (e.key === 'Escape') { backToMenu(); return; }
     if (startScreen.style.display !== 'none') return;
-    if (winEl.classList.contains('show')) { e.preventDefault(); finishWin(defaultWinAct); return; }
+    if (winEl.classList.contains('show')) { e.preventDefault(); if (!winTooFresh()) finishWin(defaultWinAct); return; }
+    // Only swallow the keys the game actually consumes. A blanket preventDefault() also
+    // ate Tab (so keyboard users could not move focus), the function keys, and every
+    // Ctrl/Cmd shortcut -- refresh, zoom, find, close tab -- while a lesson was open.
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Tab' || /^F\d{1,2}$/.test(e.key)) return;
     e.preventDefault();
     if (mode === 'free') { freePlayKey(e); return; }
     if (e.key.length !== 1) return;
@@ -5919,6 +6296,12 @@
   window.addEventListener('keydown', e => {
     if (introOpen()) return;                                                     // ditto during an intro film
     if (ranchOpen()) return;                                                     // never swallow keys during the Ranch activity
+    // Never swallow the browser's own shortcuts or focus navigation. This used to
+    // preventDefault EVERY key but Escape, so during a lesson Ctrl/Cmd+R, Cmd+F, zoom,
+    // close-tab and Tab were all dead -- which also made the game untraversable by
+    // keyboard for anyone who relies on focus order.
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Tab' || /^F\d{1,2}$/.test(e.key)) return;
     if (startScreen.style.display === 'none' && e.key !== 'Escape') e.preventDefault();
   }, true);
 
@@ -5967,7 +6350,7 @@
     game.style.display = 'flex';
     document.body.classList.add('playing');       // reveal the shared sound + music player
     lastTarget = null;
-    locked = false; clearTimeout(roundTimer); clearTimeout(leaveTimer);   // never carry a lock/celebration timer into a new game
+    locked = false; clearTimeout(roundTimer); clearTimeout(leaveTimer); clearTimeout(startTimer);   // never carry a lock/celebration timer into a new game
     choicesEl.innerHTML = '';
     game.classList.remove('choices-mode');
     game.classList.remove('adv');                // cleared here; re-added below only for Monterey Adventures
@@ -6002,7 +6385,7 @@
         // paints instantly and the loop is fetched only once a lesson actually starts.
         if (gb) { gb.preload = 'auto'; gb.play().catch(() => {}); }
       }
-      level = 1; levelStars = 0; levelElapsed = 0; levelMistakes = 0;
+      level = 1; levelStars = 0; levelElapsed = 0; levelMistakes = 0; assistRound = false;
       if (mode === 'sentences') sentIdx = 0;   // start the sentence-stories from the beginning
       updateStarbar();
       levelStartTime = performance.now();
@@ -6025,7 +6408,9 @@
                          : flagMode ? 'Each flag is a language — listen, then tap! 🌍'
                          : (LANG_MODES.includes(mode) ? 'Listen, then tap your answer! 👂' : 'Look closely and find the key!');
       // (flag-language lesson is taught by the on-screen hint above; no browser-synth line)
-      setTimeout(newTarget, 500);
+      // Tracked: leaving the lesson inside half a second (a child mashing Home) used to
+      // let this fire anyway, speaking a lesson prompt over the home screen or a story.
+      clearTimeout(startTimer); startTimer = setTimeout(newTarget, 500);
     }
   }
   function backToMenu() {
@@ -6039,7 +6424,7 @@
     hidePlacePop(); hidePlaceCard();
     { const vp = document.getElementById('volPop'); if (vp) vp.classList.remove('show'); }
     clearTimeout(winTimer);
-    clearTimeout(roundTimer); clearTimeout(leaveTimer); locked = false;
+    clearTimeout(roundTimer); clearTimeout(leaveTimer); clearTimeout(startTimer); locked = false;
     winEl.classList.remove('show');
     clearFeedback();
     game.style.display = 'none';
@@ -6225,6 +6610,12 @@
     const p = hi.play();
     if (p && p.catch) p.catch(personaGreet);
   }
+  // Unlock the narrator inside the first real tap (capture phase, so it runs before the
+  // button's own handler starts a lesson, story or film). See A.primeVoice.
+  ['touchend', 'click'].forEach(ev => document.addEventListener(ev, function prime() {
+    try { A.primeVoice(); } catch (e) {}
+    document.removeEventListener(ev, prime, true);
+  }, true));
   try { const saved = localStorage.getItem('kbfun_name'); if (saved && nameInput) nameInput.value = saved; } catch (e) {}
   try {
     const a = localStorage.getItem('kbfun_ans');
@@ -6609,18 +7000,12 @@
     const n = b.firstChild;
     return (n && n.nodeType === 3 ? n.textContent : b.textContent).trim() || '🇬🇧';
   }
-  function langNameFor(lang) {
-    const b = document.querySelector('.flagBtn[data-lang="' + lang + '"]');
-    const n = b && b.querySelector('.flagName');
-    return n ? n.textContent.trim() : '';
-  }
   function bump(el) { if (!el) return; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
   function refreshVoiceUI() {
     const lang = I.getLang(), per = A.getPersona();
     document.querySelectorAll('.flagBtn').forEach(b => b.classList.toggle('sel', b.dataset.lang === lang));
     document.querySelectorAll('.personaBtn').forEach(b => b.classList.toggle('sel', b.dataset.persona === per));
     if (langValEl) langValEl.textContent = flagFor(lang);
-    { const ln = document.getElementById('langName'); if (ln) ln.textContent = langNameFor(lang); }
     if (personaValEl) personaValEl.textContent = PERSONA_EMOJI[per] || '👩';
   }
   // Compact pickers: tap to open a popover, tap an option to choose (with a bounce + voice preview).
@@ -6653,7 +7038,12 @@
       const isOpen = pop.classList.contains('open'); closePops();
       if (!isOpen) { placePop(btn, pop); pop.classList.add('open'); btn.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); ensureAudio(); }
     });
-    pop.addEventListener('click', e => e.stopPropagation());
+    pop.addEventListener('click', e => {
+      // The X closes the picker. Everything else inside is swallowed so the document's
+      // close-on-outside-click handler does not fire while the child is choosing.
+      if (e.target.closest('.pickClose')) { e.stopPropagation(); closePops(); return; }
+      e.stopPropagation();
+    });
   }
   wirePicker('langPickBtn', 'langPop');
   wirePicker('personaPickBtn', 'personaPop');
@@ -7055,8 +7445,8 @@
       if (!sub || !r) return;
       const p = r.progress();
       const t = (L().ranch) || {};
-      const STAGE_LBL = [t.stageCount, t.stageAdd, t.stageSub, t.stageMul];
-      const stage = STAGE_LBL[p.stage ? ['count','add','sub','mul'].indexOf(p.stage) : p.stageIdx];
+      const STAGE_LBL = [t.stageCount, t.stageAdd, t.stageSub];
+      const stage = STAGE_LBL[p.stage ? ['count','add','sub'].indexOf(p.stage) : p.stageIdx];
       sub.textContent = r.hasProgress()
         ? ((t.round ? '' : '') + 'Keep going · ' + (stage || ('1–' + p.span)))
         : 'Count the sheep at Mission Ranch';

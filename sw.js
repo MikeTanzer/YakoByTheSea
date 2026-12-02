@@ -1,9 +1,16 @@
 /* Yako by the Sea — service worker (offline + installable PWA) */
-const CORE = 'yako-core-v164';    // versioned: bumped whenever the code/art below changes
+const CORE = 'yako-core-v194';    // versioned: bumped whenever the code/art below changes
 const MEDIA = 'yako-media';      // persistent: clips + scene stills cached as played (survives version bumps)
 // Retired: fonts are self-hosted and precached in CORE. The name is kept ONLY so the
 // activate handler below keeps deleting the old cache on clients that still carry it.
 const FONTS = 'yako-fonts';
+// The MEDIA cache is deliberately NEVER wiped on a version bump, and clip URLs carry no
+// query, so a device that already played a line kept the OLD recording forever -- a
+// re-recorded clip could never reach it. Bump VOICE_V whenever any clip under /voice/ is
+// re-recorded: activate() then drops the cached voice entries ONCE and they refetch on
+// next play. Scenes and other media are untouched.
+const VOICE_V = 2;
+const VOICE_TAG = './__voice_version';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -27,6 +34,7 @@ const CORE_ASSETS = [
   './data/stories.js',
   './data/scene-views.js',
   './data/sentences.js',
+  './data/reel.js',
   './data/strings.en.js',
   './data/strings.fr.js',
   './data/strings.es.js',
@@ -82,17 +90,27 @@ const MEDIA_PRECACHE = [
   './decor/frame1.png', './decor/frame2.png', './decor/frame3.png', './decor/frame4.png'
 ];
 
-// Add a list to a cache one-by-one so a single missing/renamed file can't fail the
-// whole install (which would silently break offline for everyone).
+// Add a list one-by-one so a single missing/renamed OPTIONAL file can't fail install.
 function addAllSafe(cacheName, urls) {
   return caches.open(cacheName).then((c) =>
     Promise.all(urls.map((u) => c.add(u).catch(() => {})))
   );
 }
 
+// The files without which the app cannot boot at all. These are added ATOMICALLY: if any
+// one of them fails (a flaky connection mid-install), install REJECTS, the new worker
+// never activates, and activate() therefore never deletes the previous, complete cache.
+// Swallowing these failures the way the optional art does is what could leave a device
+// with a half-filled new cache and no old one to fall back on -- i.e. no offline at all.
+const ESSENTIAL = CORE_ASSETS.filter((u) =>
+  u === './' || /\.(html)$/.test(u) || u.startsWith('./js/') || u.startsWith('./data/'));
+const OPTIONAL = CORE_ASSETS.filter((u) => ESSENTIAL.indexOf(u) < 0);
+
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    Promise.all([addAllSafe(CORE, CORE_ASSETS), addAllSafe(MEDIA, MEDIA_PRECACHE)])
+    caches.open(CORE)
+      .then((c) => c.addAll(ESSENTIAL))          // atomic: rejects install on any failure
+      .then(() => Promise.all([addAllSafe(CORE, OPTIONAL), addAllSafe(MEDIA, MEDIA_PRECACHE)]))
       .then(() => self.skipWaiting())
   );
 });
@@ -106,6 +124,19 @@ self.addEventListener('activate', (e) => {
       // copies from the persistent MEDIA cache so returning users refetch them once
       .then(() => caches.open(MEDIA).then((c) => c.keys().then((reqs) =>
         Promise.all(reqs.filter((r) => /\/scenes\/.*\.mp4$/i.test(new URL(r.url).pathname)).map((r) => c.delete(r))))))
+      // voice clips: purge once per VOICE_V bump so re-recorded lines actually arrive
+      .then(() => caches.open(MEDIA).then((c) =>
+        c.match(VOICE_TAG)
+          .then((tag) => (tag ? tag.text() : '0'))
+          .then((seen) => {
+            if (seen === String(VOICE_V)) return;
+            return c.keys()
+              .then((reqs) => Promise.all(reqs
+                .filter((r) => new URL(r.url).pathname.includes('/voice/'))
+                .map((r) => c.delete(r))))
+              .then(() => c.put(VOICE_TAG, new Response(String(VOICE_V))));
+          })
+          .catch(() => {})))
       .then(() => self.clients.claim())
   );
 });
@@ -150,15 +181,31 @@ self.addEventListener('fetch', (e) => {
   if (!cacheable) return;   // let the network handle it untouched
 
   // Everything else (html/js/data/art): network-first when online, core cache when offline.
-  e.respondWith(
+  // Two things matter here beyond plain network-first:
+  //  * ignoreSearch on the cache lookup. The home icons are requested as
+  //    ui/icon_play.png?v=1 but precached bare, and a Cache match is keyed on the FULL
+  //    url including the query -- so offline they never matched and the home screen lost
+  //    its icons. ignoreSearch makes a cache-busting query fall back to the cached copy.
+  //  * a timeout. A flaky connection (a phone with one bar) leaves fetch() hanging for
+  //    the OS timeout -- tens of seconds of blank screen -- even though a perfectly good
+  //    cached copy was sitting there. Serve the cache after 3.5s and let the network
+  //    update it in the background.
+  const fromCache = () => caches.match(req, { ignoreSearch: true }).then((h) =>
+    h || (req.mode === 'navigate' ? caches.match('./keyboard-fun.html') : undefined));
+  e.respondWith(new Promise((resolve) => {
+    let settled = false;
+    const done = (r) => { if (!settled && r) { settled = true; resolve(r); } };
+    const slow = setTimeout(() => { fromCache().then(done); }, 3500);
     fetch(req).then((res) => {
+      clearTimeout(slow);
       if (res && res.status === 200 && (res.type === 'basic' || res.type === 'cors')) {
         const copy = res.clone();
         caches.open(CORE).then((c) => c.put(req, copy));
       }
-      return res;
-    }).catch(() => caches.match(req).then((h) =>
-      h || (req.mode === 'navigate' ? caches.match('./keyboard-fun.html') : undefined)
-    ))
-  );
+      if (!settled) { settled = true; resolve(res); }
+    }).catch(() => {
+      clearTimeout(slow);
+      fromCache().then((h) => { if (!settled) { settled = true; resolve(h); } });
+    });
+  }));
 });

@@ -72,6 +72,12 @@ ui/_orig_btns/
 # recorded narration. The clip-review TOOLS are deliberately not published: they are
 # internal dev pages, nothing links to them, and every tracked file is served live on a
 # site aimed at children. They stay on disk for local use, just out of the deploy.
+# Git cannot re-include a path whose PARENT is excluded, and `/*` above excludes
+# /voice -- so a bare `!/voice/clips/` is a silent no-op and every newly recorded
+# clip goes untracked. Un-ignore the folder, re-exclude its contents, then
+# re-include only the two published trees. The review pages below stay out.
+!/voice/
+/voice/*
 !/voice/clips/
 !/voice/place/
 # scratch voice auditions -- never loaded by the game, no reason to publish them

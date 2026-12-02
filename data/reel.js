@@ -27,7 +27,8 @@ window.YAKO_REEL_SAY = {
   // keyboard-fun.html). `beach` has its own line below.
   reel_04: "One shell, two shells, three. Then apples under the oaks.",   // clip_picnic (2nd half only)
   reel_05: "One, two, three, four sea shells.",   // beach (four shells are on the sand)
-  reel_06: "Tall grass. Warm sun. Yako laughs out loud.",   // valley (8 words ~5.0s, fits the 5s clip)
+  reel_06: "Tall grass. Warm sun.",   // valley. The old line ended "Yako laughs out loud." and seed_audio
+                                   // rendered that as a real laugh over the shot -- owner asked for it gone.
   reel_07: "Yako holds the leash all by himself.",   // leash (7 words ~4.4s; the floating D-O-G letters were painted out of this clip, so the line no longer spells)
   reel_08: "Far out, the water puffs white. A whale!",   // bigsur
   reel_09: "Grey rocks, blue water. Green trees, yellow sun, white clouds.",   // scene_pointlobos

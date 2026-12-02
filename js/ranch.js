@@ -11,7 +11,7 @@
        CSS px (so 2-3x that in device pixels) and the painted sheep in
        scenes/mission.png are only ~70px wide — upscaling them turns to mush.
        SVG stays crisp, has clean alpha, and can actually be animated.
-     • The stage art is scenes/mission_meadow.png, cropped from the real
+     • The stage art is scenes/mission_ranch_field.jpg, cropped from the real
        painting to the sheep-FREE right-hand meadow. The spec requires that
        every animal that looks countable matches the target, so the decorative
        flock must not share the frame.
@@ -53,15 +53,15 @@
   // ------------------------------------------------------------- difficulty
   // Parent-selectable floor; `span` then adapts gently inside the tier.
   // Each tier caps every stage. `max` is the counting range; addMax/subMax cap the
-  // result of an arithmetic round; mulG/mulC cap the groups x per-group factors.
+  // result of an arithmetic round.
   var TIERS = {
-    beginner:  { min: 1, max: 3,  addMax: 5,  subMax: 5,  mulG: 2, mulC: 3 },
-    growing:   { min: 1, max: 5,  addMax: 10, subMax: 10, mulG: 3, mulC: 4 },
-    confident: { min: 1, max: 10, addMax: 20, subMax: 20, mulG: 5, mulC: 5 }
+    beginner:  { min: 1, max: 3,  addMax: 5,  subMax: 5 },
+    growing:   { min: 1, max: 5,  addMax: 10, subMax: 10 },
+    confident: { min: 1, max: 10, addMax: 20, subMax: 20 }
   };
   // The child works through these in order; a stage unlocks after ROUNDS_PER_STAGE
   // completed rounds, and a grown-up can also jump straight to one.
-  var STAGES = ['count', 'add', 'sub', 'mul'];
+  var STAGES = ['count', 'add', 'sub'];
   var ROUNDS_PER_STAGE = 6;
   var ROUNDS = 3;
   var STORE = 'yako_ranch';
@@ -155,10 +155,9 @@
   var SHEEP_ART = ['sheep_a', 'sheep_b', 'sheep_c'];
   function sheepSVG(v) {
     var art = SHEEP_ART[v % SHEEP_ART.length];
-    var flip = (v % 2) ? ' flipped' : '';
     // ?v=2 busts the persistent `yako-media` cache, which is deliberately NOT cleared
     // on a service-worker version bump — without it the old photoreal sheep keep serving.
-    return '<span class="shArt' + flip + '" style="background-image:url(objects/' + art + '.png?v=2)"></span>';
+    return '<span class="shArt" style="background-image:url(objects/' + art + '.png?v=2)"></span>';
   }
 
   // ------------------------------------------------------------ placement
@@ -185,13 +184,14 @@
   var root = null, stage = null, flock = null, bar = null, barText = null,
       choiceRow = null, yakoEl = null, roundTag = null, replayBtn = null;
   var st = null;          // per-round state
-  var idleTimer = null, demoTimer = null, askTimer = null;
+  var idleTimer = null, demoTimer = null, askTimer = null, checkT = null;
   var lastSpoken = '';    // what the replay button repeats
 
   function clearTimers() {
     clearTimeout(idleTimer); idleTimer = null;
     clearTimeout(demoTimer); demoTimer = null;
     clearTimeout(askTimer); askTimer = null;
+    clearTimeout(checkT); checkT = null;
   }
 
   // ------------------------------------------------------------------- UI
@@ -211,6 +211,7 @@
     if (!yakoEl) return;
     yakoEl.classList.remove('welcome', 'cheer', 'point', 'idle', 'sorry');
     if (m) yakoEl.classList.add(m);
+    setDanceClip(MOOD_CLIP[m] || DEFAULT_MOOD);   // the clip changes, not just the CSS
   }
   function paint() {
     if (root) root.classList.toggle('reduce', !!reduceMotion);
@@ -290,12 +291,6 @@
       var B = 1 + rnd(Math.max(1, A - 1));
       return { stage: 'sub', a: A, b: B, answer: A - B, groups: [A], leaving: B };
     }
-    if (sg === 'mul') {
-      var g = 2 + rnd(Math.max(1, t.mulG - 1));
-      var c = 2 + rnd(Math.max(1, t.mulC - 1));
-      var gr = []; for (var i = 0; i < g; i++) gr.push(c);
-      return { stage: 'mul', a: g, b: c, answer: g * c, groups: gr };
-    }
     var n = t.min + rnd(hi - t.min + 1);
     return { stage: 'count', a: n, b: 0, answer: n, groups: [n] };
   }
@@ -304,19 +299,39 @@
     var t = T();
     if (r.stage === 'add') return fmt(t.addAsk, { a: r.a, b: r.b });
     if (r.stage === 'sub') return fmt(t.subAsk, { a: r.a, b: r.b });
-    if (r.stage === 'mul') return fmt(t.mulAsk, { g: r.a, c: r.b });
     return t.countAsk || t.count;
   }
   // The narrator already has recordings that fit most of these rounds, in all six
   // languages and all four voices: reuse them instead of falling back to synth.
   //   counting  -> howmany_sheep        add -> math_add_<a>_<b>
-  //   subtract  -> math_sub_<a>_<b>     (multiply has no recording yet)
+  //   subtract  -> math_sub_<a>_<b>
   function askClip(r) {
     if (r.stage === 'count') return 'howmany_sheep';
     if (r.stage === 'add')   return 'math_add_' + r.a + '_' + r.b;
     if (r.stage === 'sub')   return 'math_sub_' + r.a + '_' + r.b;
-    if (r.stage === 'mul') return 'ranch_mul';     // numberless "How many all together?"
     return null;
+  }
+
+  // ------------------------------------------------------------- grass band
+  // scenes/mission_ranch_field.jpg is 2400x1018 and painted with sky, sea and a
+  // treeline across its whole top half -- grass only starts 50% down the IMAGE.
+  // The stage paints it center/cover, so where that line lands on screen depends
+  // on the stage's aspect: a tall stage crops the sides, a wide one crops top and
+  // bottom. Measure it per layout rather than hard-coding a percentage, or the
+  // flock grazes on the water. Returns the band of CENTRE positions whose sheep
+  // land their feet on grass, since a sheep is placed by its centre.
+  var ART_W = 2400, ART_H = 1018, ART_GRASS = 0.50;
+  function grassBand() {
+    var w = stage ? stage.clientWidth : 0, h = stage ? stage.clientHeight : 0;
+    if (!w || !h) return { top: 56, span: 34 };
+    var scale = Math.max(w / ART_W, h / ART_H);          // background-size: cover
+    var drawn = ART_H * scale;                           // painted height, px
+    var line = ART_GRASS * drawn - (drawn - h) / 2;      // grass line, in stage px
+    var vmin = Math.min(window.innerWidth, window.innerHeight);
+    var sw = Math.max(78, Math.min(148, vmin * 0.15));   // clamp(78px,15vmin,148px)
+    var half = (sw / 1.2) / 2 / h * 100;                 // aspect-ratio 120/100
+    var lo = Math.max(2, Math.min(70, Math.max(0, line / h * 100) + 3 - half));
+    return { top: lo, span: Math.max(10, (97 - half) - lo) };
   }
 
   // Lay the flock out as one cluster per group, so 3 groups of 4 READ as 3 groups.
@@ -363,14 +378,20 @@
     st.arriving = (r.stage === 'add') ? (r.groups[1] || 0) : 0;
     st.departing = (r.stage === 'sub') ? (r.leaving || 0) : 0;
 
+    var band = grassBand();   // keep every sheep's feet on the grass
     for (var i = 0; i < total; i++) {
       var d = document.createElement('div');
       var isArrival = i >= arriveFrom;
       var isDeparture = i >= departFrom;
+      // Facing must match travel: the painted sheep faces LEFT, so --fx 1 keeps it
+      // and -1 mirrors it to face right. Arrivals walk in from off-stage right and
+      // departures walk out to the left -- both leftward, so both stay unmirrored.
+      // Only grazing sheep alternate, purely for variety.
+      var fx = (isArrival || isDeparture) ? 1 : ((i % 2) ? -1 : 1);
       d.className = 'sheep' + (isArrival ? ' arrives' : '') + (isDeparture ? ' departs' : '');
       d.setAttribute('aria-hidden', 'true');          // decorative: the answer is typed
       d.style.left = (12 + pts[i].x * 76) + '%';
-      d.style.top = (30 + pts[i].y * 52) + '%';
+      d.style.top = (band.top + pts[i].y * band.span) + '%';
       d.style.setProperty('--s', (0.88 + Math.random() * 0.24).toFixed(3));
       if (isArrival) {
         // stagger by arrival order so 1, 2, 3 or 4 sheep read as separate events
@@ -378,10 +399,11 @@
         d.style.setProperty('--from', (46 + Math.random() * 14).toFixed(0) + 'vw');
       } else if (isDeparture) {
         d.style.setProperty('--d', (900 + (i - departFrom) * 560) + 'ms');
-        d.style.setProperty('--to', (44 + Math.random() * 14).toFixed(0) + 'vw');
+        d.style.setProperty('--to', '-' + (44 + Math.random() * 14).toFixed(0) + 'vw');
       } else {
         d.style.setProperty('--d', (i * 70) + 'ms');
       }
+      d.style.setProperty('--fx', fx);
       d.innerHTML = sheepSVG(i);
       flock.appendChild(d);
     }
@@ -391,7 +413,8 @@
       for (var gi2 = 1; gi2 < r.groups.length; gi2++) {
         var sep = el('div', 'rSep');
         sep.style.left = (12 + (gi2 / r.groups.length) * 76) + '%';
-        sep.textContent = r.stage === 'add' ? '+' : '×';
+        sep.style.top = (band.top + band.span * 0.5) + '%';   // centre it in the flock, not the sky
+        sep.textContent = '+';
         flock.appendChild(sep);
       }
     }
@@ -454,7 +477,10 @@
     st.typed += k;
     updateAnswerBox();
     armIdle();
-    if (st.typed.length === String(st.answer).length) setTimeout(checkAnswer, 220);
+    // Tracked, not fire-and-forget: typing a digit, deleting it and retyping used to
+    // queue a SECOND check, so one wrong answer was counted twice and the lesson
+    // repeated sooner than the child earned.
+    if (st.typed.length === String(st.answer).length) { clearTimeout(checkT); checkT = setTimeout(checkAnswer, 220); }
   }
 
   function checkAnswer() {
@@ -602,12 +628,47 @@
   // what you see if any of this fails.
   var danceCv = null, danceVid = null, danceRaf = null, danceOff = null;
 
+  // Mood -> alpha-packed clip. All are colour-over-matte at 360x640 per half, the same
+  // format the compositor below already expects. 'point' is a real pointing animation:
+  // before this, pointing was the dancing loop leaning sideways via CSS.
+  // RULE: Yako must always face the flock. He stands at the left edge (see .rYako
+  // inset-inline-start) and the sheep are to his right, so every clip has to read as
+  // facing RIGHT. Most of these were generated facing left, so they are mirrored.
+  // When adding a clip, look at a frame and set `flip` accordingly -- do not guess.
+  var MOOD_CLIP = {
+    point:   { src: 'video/yako_point.mp4',  flip: false },  // drawn pointing right already
+    cheer:   { src: 'video/cheer_big_a.mp4', flip: true  },
+    welcome: { src: 'video/cheer_mid_a.mp4', flip: true  },
+    sorry:   { src: 'video/cheer_soft_a.mp4', flip: true },
+    idle:    { src: 'video/cheer_soft_a.mp4', flip: true }
+  };
+  var DEFAULT_MOOD = MOOD_CLIP.idle;
+  var danceSrc = null;
+  var danceGen = 0;      // bumped per loaded clip so only ONE frame loop is ever alive
+
+  // Swap the source without tearing the canvas down, so the character never flickers
+  // out of existence mid-round. A clip that fails to load leaves the previous one running.
+  function setDanceClip(m) {
+    if (!danceVid || !m || !m.src) return;
+    // the mirror is applied even when the clip itself is unchanged, because two moods
+    // can share one file (idle/sorry) while differing in nothing but intent
+    if (danceCv) danceCv.classList.toggle('flipX', !!m.flip);
+    if (m.src === danceSrc) return;
+    danceSrc = m.src;
+    try {
+      danceVid.src = m.src;
+      danceVid.load();
+      var p = danceVid.play();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
+  }
+
   function mountDance(host) {
     if (reduceMotion) return;                       // honour the OS setting: sprite only
     var v = document.createElement('video');
     v.muted = true; v.loop = true; v.playsInline = true;
     v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
-    v.preload = 'auto'; v.src = 'video/dance.mp4';
+    v.preload = 'auto'; v.src = DEFAULT_MOOD.src; danceSrc = DEFAULT_MOOD.src;
     var cv = document.createElement('canvas');
     cv.className = 'rDance';
     cv.setAttribute('aria-hidden', 'true');
@@ -616,20 +677,31 @@
     var octx = off.getContext('2d', { willReadFrequently: true });
     danceCv = cv; danceVid = v; danceOff = off;
 
-    function fail() { try { cv.remove(); } catch (e) {} danceCv = null; stopDance(); }
+    // fail() must give the sprite back (hasDance hides it), or Yako vanishes entirely.
+    function fail() { try { cv.remove(); } catch (e) {} try { host.classList.remove('hasDance'); } catch (e) {} danceCv = null; stopDance(); }
     v.addEventListener('error', fail);
 
     v.addEventListener('loadeddata', function () {
+      if (!danceCv) return;                          // already failed: stay on the sprite
+      // loadeddata fires again on EVERY mood-clip swap. Cancel the previous frame loop
+      // first, or each swap stacks another per-frame pixel loop and the phone bogs down.
+      if (danceRaf != null) {
+        if (v.cancelVideoFrameCallback) { try { v.cancelVideoFrameCallback(danceRaf); } catch (e) {} }
+        else cancelAnimationFrame(danceRaf);
+        danceRaf = null;
+      }
+      var gen = ++danceGen;
       var w = v.videoWidth, h = v.videoHeight / 2;
       if (!w || !h) { fail(); return; }
       // Render at half the source size: it displays at ~100-210 CSS px, and the
       // per-frame pixel work scales with area.
       var cw = Math.round(w / 2), ch = Math.round(h / 2);
-      cv.width = cw; cv.height = ch; off.width = cw; off.height = ch;
-      host.appendChild(cv);
+      if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; off.width = cw; off.height = ch; }
+      if (cv.parentNode !== host) host.appendChild(cv);
       host.classList.add('hasDance');
       var play = v.play();
-      if (play && play.catch) play.catch(fail);
+      // an interrupted play (a clip swap, or closing the ranch) is not a failure
+      if (play && play.catch) play.catch(function (err) { if (err && err.name === 'AbortError') return; fail(); });
       tick();
 
       function frame() {
@@ -646,7 +718,7 @@
       }
       danceTick = tick;
       function tick() {
-        if (!danceCv) return;
+        if (!danceCv || gen !== danceGen) return;   // a newer clip owns the loop now
         frame();
         // one callback per decoded video frame where supported; rAF otherwise
         if (v.requestVideoFrameCallback) danceRaf = v.requestVideoFrameCallback(tick);
